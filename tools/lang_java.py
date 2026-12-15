@@ -1,4 +1,5 @@
 import re
+from .c_family_lex import mask
 
 
 def analyze_java_metrics(code: str) -> dict:
@@ -10,10 +11,11 @@ def analyze_java_metrics(code: str) -> dict:
     code_lines = total - blank - comment
 
     # Very rough: count `class X` and method signatures.
-    class_count = len(re.findall(r"\bclass\s+\w+", code))
+    clean = mask(code)
+    class_count = len(re.findall(r"\bclass\s+\w+", clean))
     method_count = len(re.findall(
         r"\b(public|private|protected|static|\s)+[\w<>\[\]]+\s+(\w+)\s*\([^\)]*\)\s*(throws\s+[\w,\s]+)?\s*\{",
-        code,
+        mask(code),
     ))
 
     comment_ratio = round((comment / total) * 100, 1) if total else 0.0
@@ -30,47 +32,8 @@ def analyze_java_metrics(code: str) -> dict:
 
 
 def analyze_java_complexity(code: str) -> dict:
-    """
-    Regex-based estimate — counts decision keywords across the file.
-    Not per-function like the Python AST version. Honest limitation.
-    """
-    decision_pattern = r"\b(if|for|while|case|catch|&&|\|\|)\b"
-    total_decisions = len(re.findall(decision_pattern, code))
-
-    # Cyclomatic-ish: 1 + number of decisions in the whole file
-    est_cyclomatic = 1 + total_decisions
-
-    # Cognitive-ish: penalize nested blocks by depth
-    depth = 0
-    max_depth = 0
-    cognitive = 0
-    for line in code.splitlines():
-        stripped = line.strip()
-        opens = stripped.count("{")
-        closes = stripped.count("}")
-
-        # Score decision keywords weighted by depth
-        for _ in re.findall(decision_pattern, stripped):
-            cognitive += 1 + depth
-
-        depth += opens - closes
-        depth = max(0, depth)
-        max_depth = max(max_depth, depth)
-
-    if est_cyclomatic <= 5 and cognitive <= 8:
-        verdict = "simple"
-    elif est_cyclomatic <= 15 and cognitive <= 20:
-        verdict = "moderate"
-    else:
-        verdict = "complex"
-
-    return {
-        "cyclomatic": {"per_function": [], "max": est_cyclomatic},
-        "cognitive": {"per_function": [], "max": cognitive},
-        "verdict": verdict,
-        "findings": [],
-        "note": "Java complexity is estimated at file level (regex-based).",
-    }
+    from .c_family_lex import complexity
+    return complexity(code)
 
 
 def check_java_security(code: str) -> list:
@@ -110,10 +73,12 @@ def check_java_security(code: str) -> list:
         },
     ]
 
-    lines = code.splitlines()
+    from .c_family_lex import mask
+    lines = mask(code, literals=False).splitlines()
+    executable = mask(code).splitlines()
     for entry in patterns:
         for i, line in enumerate(lines, start=1):
-            if re.search(entry["pattern"], line):
+            if any(executable[i-1][m.start():m.start()+1].strip() for m in re.finditer(entry["pattern"], line)):
                 findings.append({
                     "title": entry["title"],
                     "category": "Security",
@@ -157,7 +122,7 @@ def analyze_java_maintainability(code: str) -> dict:
     # Java docstring proxy: count javadoc /** comments vs method signatures
     method_count = len(re.findall(
         r"\b(public|private|protected|static|\s)+[\w<>\[\]]+\s+(\w+)\s*\([^\)]*\)\s*(throws\s+[\w,\s]+)?\s*\{",
-        code,
+        mask(code),
     ))
     javadoc_count = len(re.findall(r"/\*\*", code))
     if method_count > 0:

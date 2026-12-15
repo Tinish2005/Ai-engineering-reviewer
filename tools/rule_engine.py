@@ -1,4 +1,4 @@
-﻿import ast
+import ast
 import os
 import yaml
 
@@ -109,7 +109,7 @@ def _rule_max_parameters(code, threshold):
         return findings
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            param_count = len(node.args.args) + len(node.args.kwonlyargs)
+            param_count = len(node.args.posonlyargs) + len(node.args.args) + len(node.args.kwonlyargs) + bool(node.args.vararg) + bool(node.args.kwarg)
             if param_count > threshold:
                 findings.append(_finding(
                     node.name + "() exceeds max parameter count",
@@ -138,20 +138,23 @@ def _rule_max_line_length(code, threshold):
 
 
 def _rule_forbidden_calls(code, forbidden):
+    from .security import _Scanner, _name
+    tree = ast.parse(code)
     findings = []
-    for i, line in enumerate(code.splitlines(), start=1):
-        for call in forbidden:
-            if not isinstance(call, str):
-                continue
-            if call + "(" in line:
-                findings.append(_finding(
-                    "Forbidden call: " + call + "()",
-                    "high",
-                    i,
-                    call + "() is on the company's forbidden call list.",
-                    "The company prohibits this call for security or reliability reasons.",
-                    "Remove all calls to " + call + "() and use an approved alternative.",
-                ))
+    class PolicyScanner(_Scanner):
+        def visit_Call(self, node):
+            name = _name(node.func, self.scope)
+            if name and name.startswith('builtins.'):
+                name = name.split('.', 1)[1]
+            # Direct names other than resolved builtins are policy matches by spelling.
+            if name is None and isinstance(node.func, ast.Name) and node.func.id not in ('eval', 'exec'):
+                name = node.func.id
+            if name in forbidden:
+                findings.append(_finding('Forbidden call: ' + name + '()', 'high', node.lineno,
+                    name + '() is on the company forbidden call list.', 'Violates company policy.',
+                    'Use an approved alternative.'))
+            ast.NodeVisitor.generic_visit(self, node)
+    PolicyScanner(tree).visit(tree)
     return findings
 
 
@@ -161,7 +164,7 @@ def _rule_forbidden_imports(code, forbidden):
         tree = ast.parse(code)
     except SyntaxError:
         return findings
-    for node in ast.iter_child_nodes(tree):
+    for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 name = alias.name.split(".")[0]
@@ -227,10 +230,18 @@ def check_company_rules(code, review_data, rules=None):
         rules = load_rules()
 
     results = []
+    from .language_detector import detect_language
+    language = review_data.get('language') or detect_language(code)
+    python_ok = language in ('python', 'unknown')
+    if python_ok:
+        try:
+            compile(ast.parse(code), "<rule-source>", "exec")
+        except (SyntaxError, ValueError, TypeError, RecursionError, OverflowError):
+            python_ok = False
 
     v = rules.get("max_function_length")
     if isinstance(v, int) and v > 0:
-        f = _rule_max_function_length(code, v)
+        f = _rule_max_function_length(code, v) if python_ok else []
         results.append({"rule": "max_function_length", "threshold": v, "status": "pass" if not f else "fail", "findings": f})
 
     v = rules.get("max_cyclomatic_complexity")
@@ -245,7 +256,7 @@ def check_company_rules(code, review_data, rules=None):
 
     v = rules.get("max_parameters")
     if isinstance(v, int) and v > 0:
-        f = _rule_max_parameters(code, v)
+        f = _rule_max_parameters(code, v) if python_ok else []
         results.append({"rule": "max_parameters", "threshold": v, "status": "pass" if not f else "fail", "findings": f})
 
     v = rules.get("max_line_length")
@@ -255,16 +266,16 @@ def check_company_rules(code, review_data, rules=None):
 
     v = rules.get("forbidden_calls", [])
     if isinstance(v, list) and v:
-        f = _rule_forbidden_calls(code, v)
+        f = _rule_forbidden_calls(code, v) if python_ok else []
         results.append({"rule": "forbidden_calls", "threshold": ", ".join(str(x) for x in v), "status": "pass" if not f else "fail", "findings": f})
 
     v = rules.get("forbidden_imports", [])
     if isinstance(v, list) and v:
-        f = _rule_forbidden_imports(code, v)
+        f = _rule_forbidden_imports(code, v) if python_ok else []
         results.append({"rule": "forbidden_imports", "threshold": ", ".join(str(x) for x in v), "status": "pass" if not f else "fail", "findings": f})
 
     if rules.get("docstrings_required") is True:
-        f = _rule_docstrings_required(code)
+        f = _rule_docstrings_required(code) if python_ok else []
         results.append({"rule": "docstrings_required", "threshold": "true", "status": "pass" if not f else "fail", "findings": f})
 
     v = rules.get("min_docstring_coverage_pct")
@@ -272,11 +283,26 @@ def check_company_rules(code, review_data, rules=None):
         f = _rule_min_docstring_coverage(review_data, v)
         results.append({"rule": "min_docstring_coverage_pct", "threshold": v, "status": "pass" if not f else "fail", "findings": f})
 
+    for result in results:
+        name = result['rule']
+        unsupported = (name in {'max_function_length', 'max_parameters', 'forbidden_imports', 'forbidden_calls', 'docstrings_required'} and not python_ok)
+        if name in {'max_cyclomatic_complexity', 'max_cognitive_complexity'}:
+            metric = 'cyclomatic' if name == 'max_cyclomatic_complexity' else 'cognitive'
+            if not python_ok or 'per_function' not in review_data.get('complexity', {}).get(metric, {}):
+                unsupported = True  # file-level estimates cannot establish per-function compliance
+        if name == 'min_docstring_coverage_pct' and (not python_ok or review_data.get('maintainability', {}).get('docstring_coverage_pct') is None):
+            unsupported = True
+        if unsupported:
+            reason = 'Required structural analysis is unavailable for this input.'
+            if name == 'min_docstring_coverage_pct' and python_ok:
+                reason = 'Documentation coverage is not applicable or unavailable for this snippet.'
+            result.update(status='not_checked', findings=[], reason=reason)
     passed = sum(1 for r in results if r["status"] == "pass")
     failed = sum(1 for r in results if r["status"] == "fail")
 
     return {
-        "rules_checked": len(results),
+        "rules_checked": passed + failed,
+        "rules_not_checked": len(results) - passed - failed,
         "rules_passed": passed,
         "rules_failed": failed,
         "results": results,

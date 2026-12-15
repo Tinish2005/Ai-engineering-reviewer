@@ -1,3 +1,4 @@
+import os
 import sqlite3
 import json
 from pathlib import Path
@@ -5,11 +6,19 @@ from pathlib import Path
 DB_PATH = Path("data/review_history.db")
 
 
+def history_enabled():
+    # Only opt in for a private local instance; never expose shared history on Render.
+    return os.getenv('ENABLE_LOCAL_HISTORY', '').lower() == 'true' and not os.getenv('PORT')
+
+
 def get_connection():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     return sqlite3.connect(DB_PATH)
 
 
 def initialize_database():
+    if not history_enabled():
+        return
     conn = get_connection()
 
     conn.execute("""
@@ -28,6 +37,8 @@ def initialize_database():
 
 
 def save_review(language, score, code, result):
+    if not history_enabled():
+        return
     conn = get_connection()
 
     conn.execute("""
@@ -38,7 +49,7 @@ def save_review(language, score, code, result):
     (
         language,
         score,
-        code,
+        "",  # Do not retain raw source. Findings may still contain source fragments.
         json.dumps(result)
     ))
 
@@ -47,6 +58,8 @@ def save_review(language, score, code, result):
 
 
 def get_recent_reviews(limit=20):
+    if not history_enabled():
+        return []
     conn = get_connection()
 
     rows = conn.execute("""
@@ -74,6 +87,8 @@ def get_recent_reviews(limit=20):
 
 
 def get_review(review_id):
+    if not history_enabled():
+        return None
     conn = get_connection()
 
     row = conn.execute("""

@@ -1,29 +1,10 @@
-function DashboardStats() {
+// Renders only values supplied by the caller (browser history and the current backend report).
+export default function DashboardStats({ items = [] }) {
   return (
-    <div className="stats-grid">
-
-      <div className="stat-card">
-        <h3>Reviews</h3>
-        <span>24</span>
-      </div>
-
-      <div className="stat-card">
-        <h3>Best Score</h3>
-        <span>94</span>
-      </div>
-
-      <div className="stat-card">
-        <h3>Languages</h3>
-        <span>4</span>
-      </div>
-
-      <div className="stat-card">
-        <h3>Rules</h3>
-        <span>12</span>
-      </div>
-
-    </div>
+    <section className="card stats" aria-label="Workspace statistics">
+      {items.map(([label, value]) => (
+        <div className="stat" key={label}><span className="v">{value}</span><span className="l">{label}</span></div>
+      ))}
+    </section>
   );
 }
-
-export default DashboardStats;

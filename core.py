@@ -1,4 +1,5 @@
-﻿from tools import (
+import logging
+from tools import (
     analyze_metrics,
     analyze_complexity,
     check_security,
@@ -57,33 +58,29 @@ def run_review(code: str) -> dict:
     )
 
     reasoning = generate_review_reasoning(
-        review_data
+        {**review_data, "rule_check": rule_check}
     )
 
     # -------------------------------------------------
     # LangFuse Review Analytics (Package 3)
     # -------------------------------------------------
     try:
-        langfuse.create_event(
-            name="review_analytics",
-            body={
-                "language": language,
-                "engineering_score": score["overall"],
-                "security_findings": len(security_findings),
-                "maintainability_findings": len(
-                    maintainability["findings"]
-                ),
-                "complexity_verdict": complexity["verdict"],
-                "rules_failed": rule_check["rules_failed"]
-            }
-        )
-
-        langfuse.flush()
-
-        print("LANGFUSE REVIEW ANALYTICS SENT")
+        if langfuse is not None:
+            langfuse.create_event(
+                name="review_analytics",
+                metadata={
+                    "language": str(language),
+                    "engineering_score": str(score["overall"]),
+                    "security_findings": str(len(security_findings)),
+                    "maintainability_findings": str(len(maintainability["findings"])),
+                    "complexity_verdict": str(complexity["verdict"]),
+                    "rules_failed": str(rule_check["rules_failed"]),
+                },
+            )
+        # SDK exports asynchronously; do not block the review on a network flush.
 
     except Exception as e:
-        print("LANGFUSE REVIEW ANALYTICS ERROR:", e)
+        logging.getLogger(__name__).warning("Langfuse review analytics failed: %s", type(e).__name__)
 
     review_result = {
         "type": "review",
@@ -96,6 +93,10 @@ def run_review(code: str) -> dict:
                 "overall": score["overall"],
                 "verdict": score["verdict"],
                 "categories": score["categories"],
+                "scoring_version": score["scoring_version"],
+                "weighted_score": score["weighted_score"],
+                "score_cap": score["score_cap"],
+                "notes": score["notes"],
                 "language": language_label(language),
             },
             {
@@ -142,12 +143,16 @@ def run_review(code: str) -> dict:
                     rule_check["rules_passed"],
                 "rules_failed":
                     rule_check["rules_failed"],
+                "rules_not_checked": rule_check.get("rules_not_checked", 0),
                 "results":
                     rule_check["results"],
             },
             {
                 "type": "ai_summary",
                 "title": "AI Reasoning",
+                "status": reasoning.get("status", "unknown"),
+                "model": reasoning.get("model"),
+                "reason": reasoning.get("reason"),
                 "summary":
                     reasoning.get(
                         "summary",

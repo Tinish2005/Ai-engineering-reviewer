@@ -1,0 +1,630 @@
+{
+  "benchmark_version": "1.0",
+  "scope": "Curated Python snippets; not an independent or representative accuracy estimate.",
+  "metrics": {
+    "security": {
+      "tp": 7,
+      "fp": 0,
+      "fn": 3,
+      "precision": 1.0,
+      "recall": 0.7,
+      "f1": 0.8235294117647058,
+      "cases": 15,
+      "exact_matches": 12
+    },
+    "maintainability": {
+      "tp": 7,
+      "fp": 0,
+      "fn": 2,
+      "precision": 1.0,
+      "recall": 0.7777777777777778,
+      "f1": 0.875,
+      "cases": 12,
+      "exact_matches": 10
+    },
+    "complexity": {
+      "cases": 10,
+      "exact_matches": 10
+    }
+  },
+  "cases": [
+    {
+      "id": "s01-dynamic-eval",
+      "kind": "security",
+      "expected": [
+        [
+          "Use of eval()",
+          "critical",
+          2
+        ]
+      ],
+      "observed": [
+        [
+          "Use of eval()",
+          "critical",
+          2
+        ]
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "s02-fixed-eval",
+      "kind": "security",
+      "expected": [
+        [
+          "Use of eval()",
+          "medium",
+          1
+        ]
+      ],
+      "observed": [
+        [
+          "Use of eval()",
+          "medium",
+          1
+        ]
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "s03-comment",
+      "kind": "security",
+      "expected": [],
+      "observed": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "s04-alias",
+      "kind": "security",
+      "expected": [
+        [
+          "Use of os.system()",
+          "high",
+          2
+        ]
+      ],
+      "observed": [
+        [
+          "Use of os.system()",
+          "high",
+          2
+        ]
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "s05-secret",
+      "kind": "security",
+      "expected": [
+        [
+          "Potential hardcoded credential",
+          "high",
+          1
+        ]
+      ],
+      "observed": [
+        [
+          "Potential hardcoded credential",
+          "high",
+          1
+        ]
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "s06-env",
+      "kind": "security",
+      "expected": [],
+      "observed": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "s07-pickle",
+      "kind": "security",
+      "expected": [
+        [
+          "Use of pickle.loads()",
+          "critical",
+          2
+        ]
+      ],
+      "observed": [
+        [
+          "Use of pickle.loads()",
+          "critical",
+          2
+        ]
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "s08-fixed-process",
+      "kind": "security",
+      "expected": [],
+      "observed": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "s09-arbitrary-process",
+      "kind": "security",
+      "expected": [
+        [
+          "Potential arbitrary subprocess command",
+          "high",
+          2
+        ]
+      ],
+      "observed": [
+        [
+          "Potential arbitrary subprocess command",
+          "high",
+          2
+        ]
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "s10-shadow",
+      "kind": "security",
+      "expected": [],
+      "observed": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "s11-shell",
+      "kind": "security",
+      "expected": [
+        [
+          "Subprocess uses a shell",
+          "high",
+          2
+        ]
+      ],
+      "observed": [
+        [
+          "Subprocess uses a shell",
+          "high",
+          2
+        ]
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "s12-sql-injection",
+      "kind": "security",
+      "expected": [
+        [
+          "Potential SQL injection",
+          "high",
+          3
+        ]
+      ],
+      "observed": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 1,
+      "passed": false
+    },
+    {
+      "id": "s13-secret-dict",
+      "kind": "security",
+      "expected": [
+        [
+          "Potential hardcoded credential",
+          "high",
+          1
+        ]
+      ],
+      "observed": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 1,
+      "passed": false
+    },
+    {
+      "id": "s14-indirect-eval",
+      "kind": "security",
+      "expected": [
+        [
+          "Use of eval()",
+          "critical",
+          2
+        ]
+      ],
+      "observed": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 1,
+      "passed": false
+    },
+    {
+      "id": "s15-clean",
+      "kind": "security",
+      "expected": [],
+      "observed": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "m01-documented",
+      "kind": "maintainability",
+      "expected": [],
+      "observed": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "m02-missing-doc",
+      "kind": "maintainability",
+      "expected": [
+        [
+          "Missing docstring in f()",
+          "low",
+          1
+        ]
+      ],
+      "observed": [
+        [
+          "Missing docstring in f()",
+          "low",
+          1
+        ]
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "m03-unused",
+      "kind": "maintainability",
+      "expected": [
+        [
+          "Possibly unused local variable: temp",
+          "low",
+          3
+        ]
+      ],
+      "observed": [
+        [
+          "Possibly unused local variable: temp",
+          "low",
+          3
+        ]
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "m04-unused-import",
+      "kind": "maintainability",
+      "expected": [
+        [
+          "Possibly unused import: math",
+          "low",
+          1
+        ]
+      ],
+      "observed": [
+        [
+          "Possibly unused import: math",
+          "low",
+          1
+        ]
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "m05-todo",
+      "kind": "maintainability",
+      "expected": [
+        [
+          "Unresolved TODO/FIXME",
+          "low",
+          1
+        ]
+      ],
+      "observed": [
+        [
+          "Unresolved TODO/FIXME",
+          "low",
+          1
+        ]
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "m06-string",
+      "kind": "maintainability",
+      "expected": [],
+      "observed": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "m07-silent",
+      "kind": "maintainability",
+      "expected": [
+        [
+          "Silent exception handling",
+          "medium",
+          3
+        ]
+      ],
+      "observed": [
+        [
+          "Silent exception handling",
+          "medium",
+          3
+        ]
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "m08-bare",
+      "kind": "maintainability",
+      "expected": [
+        [
+          "Bare except with silent failure",
+          "medium",
+          3
+        ]
+      ],
+      "observed": [
+        [
+          "Bare except with silent failure",
+          "medium",
+          3
+        ]
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "m09-file",
+      "kind": "maintainability",
+      "expected": [
+        [
+          "Manual file resource management",
+          "low",
+          3
+        ]
+      ],
+      "observed": [
+        [
+          "Manual file resource management",
+          "low",
+          3
+        ]
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "m10-context",
+      "kind": "maintainability",
+      "expected": [],
+      "observed": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "passed": true
+    },
+    {
+      "id": "m11-local-import",
+      "kind": "maintainability",
+      "expected": [
+        [
+          "Possibly unused import: math",
+          "low",
+          3
+        ]
+      ],
+      "observed": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 1,
+      "passed": false
+    },
+    {
+      "id": "m12-leak",
+      "kind": "maintainability",
+      "expected": [
+        [
+          "Manual file resource management",
+          "low",
+          3
+        ]
+      ],
+      "observed": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 1,
+      "passed": false
+    },
+    {
+      "id": "c01-straight",
+      "kind": "complexity",
+      "expected": [
+        1,
+        0
+      ],
+      "observed": [
+        1,
+        0
+      ],
+      "passed": true
+    },
+    {
+      "id": "c02-if",
+      "kind": "complexity",
+      "expected": [
+        2,
+        1
+      ],
+      "observed": [
+        2,
+        1
+      ],
+      "passed": true
+    },
+    {
+      "id": "c03-nested",
+      "kind": "complexity",
+      "expected": [
+        3,
+        3
+      ],
+      "observed": [
+        3,
+        3
+      ],
+      "passed": true
+    },
+    {
+      "id": "c04-elif",
+      "kind": "complexity",
+      "expected": [
+        3,
+        3
+      ],
+      "observed": [
+        3,
+        3
+      ],
+      "passed": true
+    },
+    {
+      "id": "c05-boolean",
+      "kind": "complexity",
+      "expected": [
+        3,
+        1
+      ],
+      "observed": [
+        3,
+        1
+      ],
+      "passed": true
+    },
+    {
+      "id": "c06-loop",
+      "kind": "complexity",
+      "expected": [
+        3,
+        3
+      ],
+      "observed": [
+        3,
+        3
+      ],
+      "passed": true
+    },
+    {
+      "id": "c07-comprehension",
+      "kind": "complexity",
+      "expected": [
+        3,
+        3
+      ],
+      "observed": [
+        3,
+        3
+      ],
+      "passed": true
+    },
+    {
+      "id": "c08-except",
+      "kind": "complexity",
+      "expected": [
+        2,
+        1
+      ],
+      "observed": [
+        2,
+        1
+      ],
+      "passed": true
+    },
+    {
+      "id": "c09-nested-function",
+      "kind": "complexity",
+      "expected": [
+        2,
+        1
+      ],
+      "observed": [
+        2,
+        1
+      ],
+      "passed": true
+    },
+    {
+      "id": "c10-module",
+      "kind": "complexity",
+      "expected": [
+        2,
+        1
+      ],
+      "observed": [
+        2,
+        1
+      ],
+      "passed": true
+    }
+  ]
+}

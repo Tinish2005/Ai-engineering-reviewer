@@ -1,3 +1,4 @@
+import ast
 import re
 
 
@@ -10,6 +11,14 @@ def detect_language(code: str) -> str:
     """
     if not code.strip():
         return "unknown"
+
+    # Clear Python declarations with valid AST take precedence over C-like text in comments/strings.
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError, RecursionError):
+        tree = None
+    if tree is not None and any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ImportFrom)) for n in ast.walk(tree)):
+        return "python"
 
     scores = {"python": 0, "java": 0, "c": 0, "cpp": 0}
 
@@ -84,7 +93,7 @@ def detect_language(code: str) -> str:
     # Pick the highest-scoring language, but require a minimum confidence
     best = max(scores, key=scores.get)
     if scores[best] < 3:
-        return "unknown"
+        return "python" if tree is not None else "unknown"
     return best
 
 

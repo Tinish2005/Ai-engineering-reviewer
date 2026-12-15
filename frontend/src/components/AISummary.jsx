@@ -1,133 +1,42 @@
-function AISummary({
-  title,
-  summary,
-  priority_issues = [],
-  suggestions = [],
-}) {
+import { TriangleAlert } from 'lucide-react';
+import { humanize, severityClass } from '../viewModel';
+
+export default function AISummary({ title, summary, status, model, reason, priority_issues = [], suggestions = [] }) {
+  const fallback = status === 'deterministic_fallback';
+  const generated = status === 'ai_generated';
   return (
-    <div className="card">
-      <h2>{title}</h2>
-
-      {/* Summary */}
-      <div className="summary-section">
-        <h3>📋 Summary</h3>
-
-        <div className="finding-card">
-          <p>{summary}</p>
+    <section className="card pad">
+      <div className="bar" style={{ marginBottom: 8 }}>
+        <p className="k" style={{ margin: 0 }}>{title || 'AI reasoning'}</p>
+        <span className={`chip${generated ? ' ai' : ''}`}>{fallback && <TriangleAlert className="i" aria-hidden="true" />}{generated ? 'AI generated' : fallback ? 'Deterministic fallback' : 'Status unavailable'}</span>
+        {(model || fallback) && <span className="mut mono small sp">Model: {model || 'not used'}</span>}
+      </div>
+      {fallback && (
+        <div className="bn b-warn" role="status" style={{ marginBottom: 10 }}>
+          <TriangleAlert className="i" aria-hidden="true" />
+          <div><b>AI unavailable. Static findings are still available.</b>{reason && <> Fallback reason: {humanize(reason)}.</>}</div>
         </div>
-      </div>
-
-      {/* Priority Issues */}
-      <div className="summary-section">
-        <h3>⚠ Priority Issues</h3>
-
-        {priority_issues.length === 0 ? (
-          <div className="success-box">
-            ✅ No Critical Issues Found
-          </div>
-        ) : (
-          priority_issues.map((issue, index) => (
-            <div
-              key={index}
-              className="finding-card"
-            >
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: "12px",
-                }}
-              >
-                <h3>{issue.title}</h3>
-
-                <span
-                  style={{
-                    background:
-                      issue.severity === "critical"
-                        ? "#991b1b"
-                        : issue.severity === "high"
-                        ? "#dc2626"
-                        : issue.severity === "medium"
-                        ? "#ca8a04"
-                        : "#2563eb",
-                    color: "white",
-                    padding: "4px 10px",
-                    borderRadius: "999px",
-                    fontWeight: "bold",
-                    fontSize: "12px",
-                  }}
-                >
-                  {issue.severity?.toUpperCase()}
-                </span>
-              </div>
-
-              <p>
-                <strong>Reason:</strong>{" "}
-                {issue.reason ||
-                  "No detailed reason was provided by the AI engine."}
-              </p>
-
-              <p>
-                <strong>Impact:</strong>{" "}
-                {issue.impact ||
-                  "See recommendation section for additional guidance."}
-              </p>
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* Suggestions */}
-      <div className="summary-section">
-        <h3>💡 Recommendations</h3>
-
-        {suggestions.length === 0 ? (
-          <div className="success-box">
-            No Recommendations Available
-          </div>
-        ) : (
-          suggestions.map((suggestion, index) => (
-            <div
-              key={index}
-              className="finding-card"
-            >
-              {typeof suggestion === "string" ? (
-                <p>{suggestion}</p>
-              ) : (
-                <>
-                  <h3>
-                    {suggestion.area ||
-                      "Recommendation"}
-                  </h3>
-
-                  <p>
-                    {suggestion.recommendation ||
-                      suggestion.text ||
-                      "No recommendation text provided."}
-                  </p>
-
-                  {suggestion.related_issue && (
-                    <p
-                      style={{
-                        color: "#9ca3af",
-                        marginTop: "10px",
-                      }}
-                    >
-                      <strong>
-                        Related Issue:
-                      </strong>{" "}
-                      {suggestion.related_issue}
-                    </p>
-                  )}
-                </>
-              )}
-            </div>
-          ))
-        )}
-      </div>
-    </div>
+      )}
+      {summary && <p style={{ marginBottom: 12 }}>{summary}</p>}
+      <p className="k">Priority findings</p>
+      {priority_issues.length
+        ? priority_issues.map((issue, i) => (
+          <article key={i} className="ai-item">
+            <div className="t"><span className={`tag s-${severityClass(issue.severity)}`}>{issue.severity || 'unknown'}</span><strong>{issue.title}</strong></div>
+            {issue.reason && <p>{issue.reason}</p>}
+            {issue.impact && <p className="mut">{issue.impact}</p>}
+          </article>
+        ))
+        : <p className="mut small">No priority issues listed.</p>}
+      <p className="k" style={{ marginTop: 12 }}>Recommendations</p>
+      {suggestions.length
+        ? suggestions.map((s, i) => (
+          <article className="ai-item" key={i}>
+            {typeof s === 'string' ? <p>{s}</p> : <><strong>{s.area}</strong><p>{s.recommendation || s.text}</p>{s.related_issue && <p className="mut small">Related issue: {s.related_issue}</p>}</>}
+          </article>
+        ))
+        : <p className="mut small">No recommendations returned.</p>}
+      <p className="mut small" style={{ marginTop: 12 }}>This explanation does not determine the score. The engineering score is calculated deterministically by the backend.</p>
+    </section>
   );
 }
-
-export default AISummary;

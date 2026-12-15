@@ -1,26 +1,26 @@
-function ExportButtons() {
-  const API_BASE =
-  "https://ai-engineering-reviewer.onrender.com";
+import { useState } from "react";
+import { Download } from "lucide-react";
+import { downloadReport } from "../api/reviewApi";
 
-  const latestReviewId = 33;
-
-  const handleExport = (format) => {
-    window.open(`${API}/export/${format}/${latestReviewId}`, "_blank", "noopener,noreferrer");
-  };
-
+export default function ExportButtons({ report, label }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (!report) return null;
+  async function handleExport(format) {
+    setBusy(true);
+    setError("");
+    try { await downloadReport(format, report); }
+    catch { setError("Export failed. Please retry."); }
+    finally { setBusy(false); }
+  }
   return (
-    <div style={{ display: "flex", gap: "12px", marginTop: "24px", flexWrap: "wrap" }}>
-      <button className="export-btn json-btn" onClick={() => handleExport("json")}>
-        📄 Export JSON
-      </button>
-      <button className="export-btn md-btn" onClick={() => handleExport("markdown")}>
-        📝 Export Markdown
-      </button>
-      <button className="export-btn pdf-btn" onClick={() => handleExport("pdf")}>
-        📕 Export PDF
-      </button>
+    <div className="bar sp" role="group" aria-label={`Export ${label}`}>
+      {[["pdf", "PDF"], ["json", "JSON"], ["markdown", "Markdown"]].map(([format, title]) => (
+        <button key={format} type="button" className="btn sm export-btn" disabled={busy} onClick={() => handleExport(format)}>
+          <Download className="i" aria-hidden="true" />Export {title}
+        </button>
+      ))}
+      {error && <span role="alert" className="small" style={{ color: 'var(--fail)' }}>{error}</span>}
     </div>
   );
 }
-
-export default ExportButtons;

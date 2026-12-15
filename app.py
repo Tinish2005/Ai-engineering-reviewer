@@ -2,6 +2,9 @@ import os
 import sys
 from flask import send_file
 from flask_cors import CORS
+from dotenv import load_dotenv
+
+load_dotenv()
 
 
 print("STEP 1: app.py starting", flush=True)
@@ -45,7 +48,23 @@ try:
     print("STEP 7: pdf exporter imported", flush=True)
 
     app = Flask(__name__)
-    CORS(app)
+    from tools.request_guard import validate_code, allowed_origins
+    app.config['MAX_CONTENT_LENGTH'] = 2_000_000
+    CORS(app, origins=allowed_origins(os.getenv('ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173,https://ai-engineering-reviewer.vercel.app')))
+    @app.after_request
+    def secure_response(response):
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['Referrer-Policy'] = 'no-referrer'
+        return response
+
+    @app.errorhandler(413)
+    def too_large(error):
+        return jsonify({'type': 'error', 'message': 'Request too large.'}), 413
+
+    @app.errorhandler(500)
+    def internal_error(error):
+        return jsonify({'type': 'error', 'message': 'Internal server error.'}), 500
     
 
     print("STEP 8: Flask app created", flush=True)
@@ -68,6 +87,10 @@ try:
     # HOME
     # =================================================
 
+    @app.route("/health")
+    def health():
+        return jsonify({"status": "ok", "scope": "http_only"})
+
     @app.route("/")
     def home():
         return render_template("index.html")
@@ -79,17 +102,12 @@ try:
     @app.route("/review", methods=["POST"])
     def review():
 
-        data = request.get_json(force=True) or {}
-
-        code = data.get("code", "")
-
-        if not code.strip():
-            return jsonify(
-                {
-                    "type": "error",
-                    "message": "Empty code submitted.",
-                }
-            ), 400
+        try:
+            code = validate_code(request.get_json(silent=True))
+        except ValueError as exc:
+            return jsonify({'type': 'error', 'message': str(exc)}), 400
+        except OverflowError as exc:
+            return jsonify({'type': 'error', 'message': str(exc)}), 413
 
         try:
 
@@ -105,11 +123,11 @@ try:
             return jsonify(
                 {
                     "type": "error",
-                    "message": f"MCP call failed: {e}",
+                    "message": "Engineering review failed.",
                 }
             ), 500
 
-        if result is None:
+        if not isinstance(result, dict) or result.get("type") != "review":
 
             return jsonify(
                 {
@@ -125,95 +143,48 @@ try:
     # VERIFIED REFACTOR
     # =================================================
 
+    from tools.refactor_validation import validate_refactor
+    from tools.refactor_retry import retry_if_needed
+
     @app.route("/refactor", methods=["POST"])
     def refactor_code():
 
-        data = request.get_json(force=True) or {}
-
-        code = data.get("code", "")
-
-        if not code.strip():
-            return jsonify(
-                {
-                    "type": "error",
-                    "message": "Empty code submitted.",
-                }
-            ), 400
+        try:
+            code = validate_code(request.get_json(silent=True))
+        except ValueError as exc:
+            return jsonify({'type': 'error', 'message': str(exc)}), 400
+        except OverflowError as exc:
+            return jsonify({'type': 'error', 'message': str(exc)}), 413
 
         try:
 
-            # Original review
-            result = mcp_client.call_tool(
-                "full_review",
-                {
-                    "code": code,
-                },
-            )
-
-            original_review = result
-
-            original_score = 0
-
-            for component in original_review["components"]:
-                if component["type"] == "score_card":
-                    original_score = component["overall"]
-                    break
-
-            # Generate refactored code
-            refactored_code = mcp_client.call_tool(
-                "generate_refactored_code",
-                {
-                    "code": code,
-                },
-            )
-
-            # Review refactored code
-            refactored_review = mcp_client.call_tool(
-                "full_review",
-                {
-                    "code": refactored_code,
-                },
-            )
-
-            refactored_score = 0
-
-            for component in refactored_review["components"]:
-                if component["type"] == "score_card":
-                    refactored_score = component["overall"]
-                    break
-
-            score_delta = (
-                refactored_score - original_score
-            )
-
-        except Exception as e:
-
-            return jsonify(
-                {
-                    "type": "error",
-                    "message": f"Verified refactor failed: {e}",
-                }
-            ), 500
-
-        return jsonify(
-            {
-                "type": "verified_refactor",
-
-                "original_code": code,
-
-                "refactored_code": refactored_code,
-
-                "original_review": original_review,
-
-                "refactored_review": refactored_review,
-
-                "original_score": original_score,
-
-                "refactored_score": refactored_score,
-
-                "score_delta": score_delta,
-            }
-        )
+            original_review = mcp_client.call_tool("full_review", {"code": code})
+            refactored_code = mcp_client.call_tool("generate_refactored_code", {"code": code})
+            if isinstance(refactored_code, dict) and refactored_code.get('type') == 'generation_unavailable':
+                reason = refactored_code.get('reason')
+                if reason == 'quota_exhausted':
+                    return jsonify({'type': 'error', 'message': 'Gemini API quota or rate limit reached. Try again later, after your quota resets.', 'reason': reason}), 429
+                return jsonify({'type': 'error', 'message': 'Gemini generation unavailable. Try again later.', 'reason': 'generation_unavailable'}), 503
+            if isinstance(refactored_code, dict) and refactored_code.get('type') == 'generated_code':
+                refactored_code = refactored_code.get('code')
+            if not isinstance(refactored_code, str) or not refactored_code.strip():
+                raise ValueError("Missing generated code")
+            refactored_review = mcp_client.call_tool("full_review", {"code": refactored_code})
+            validation = validate_refactor(code, refactored_code, original_review, refactored_review)
+            refactored_code, refactored_review, validation = retry_if_needed(mcp_client.call_tool, code, original_review, refactored_code, refactored_review, validation)
+        except Exception:
+            return jsonify({"type": "error", "message": "Refactor generation or assessment failed."}), 502
+        return jsonify({
+            "type": "refactor_assessment",
+            "original_code": code,
+            "refactored_code": refactored_code,
+            "original_review": original_review,
+            "refactored_review": refactored_review,
+            "original_score": validation["original_score"],
+            "refactored_score": validation["refactored_score"],
+            "score_delta": validation["score_delta"],
+            "validation": validation,
+        })
 
 
     # =================================================
@@ -230,76 +201,33 @@ try:
     # EXPORT JSON
     # =================================================
 
-    @app.route("/export/json/<int:review_id>")
-    def export_review_json(review_id):
+    from io import BytesIO
+    from tools.exporter import FORMATS
 
+    def download_report(format, result, metadata=None):
+        if format not in FORMATS:
+            return jsonify({"error": "Unsupported export format"}), 404
+        mime, extension = FORMATS[format]
+        try:
+            content = {"json": export_json, "markdown": export_markdown, "pdf": export_pdf}[format](result, metadata)
+        except (ValueError, TypeError, RecursionError):
+            return jsonify({"error": "Invalid report data"}), 400
+        return send_file(BytesIO(content), mimetype=mime, as_attachment=True,
+                         download_name=f"engineering-report.{extension}", max_age=0)
+
+    @app.route("/export/<format>", methods=["POST"])
+    def export_current(format):
+        if request.content_length and request.content_length > 2_000_000:
+            return jsonify({"error": "Report too large"}), 413
+        data = request.get_json(silent=True)
+        return download_report(format, data)
+
+    @app.route("/export/<format>/<int:review_id>")
+    def export_saved(format, review_id):
         review = get_review(review_id)
-
         if not review:
-            return jsonify(
-                {
-                    "error": "Review not found",
-                }
-            ), 404
-
-        path = export_json(
-            review["result"]
-        )
-
-        return send_file(
-            path,
-            as_attachment=True
-        )
-
-    # =================================================
-    # EXPORT MARKDOWN
-    # =================================================
-
-    @app.route("/export/markdown/<int:review_id>")
-    def export_review_markdown(review_id):
-
-        review = get_review(review_id)
-
-        if not review:
-            return jsonify(
-                {
-                    "error": "Review not found",
-                }
-            ), 404
-
-        path = export_markdown(
-            review["result"]
-        )
-
-        return send_file(
-            path,
-            as_attachment=True
-        )
-
-    # =================================================
-    # EXPORT PDF
-    # =================================================
-
-    @app.route("/export/pdf/<int:review_id>")
-    def export_review_pdf(review_id):
-
-        review = get_review(review_id)
-
-        if not review:
-            return jsonify(
-                {
-                    "error": "Review not found",
-                }
-            ), 404
-
-        path = export_pdf(
-            review["result"]
-        )
-
-        return send_file(
-            path,
-            as_attachment=True
-        )
+            return jsonify({"error": "Review not found"}), 404
+        return download_report(format, review["result"], {k: review[k] for k in ("id", "created_at", "language", "score")})
 
     # =================================================
     # START APP
@@ -313,7 +241,7 @@ try:
         )
 
         app.run(
-            host="0.0.0.0",
+            host="0.0.0.0" if os.getenv("PORT") else "127.0.0.1",
             port=int(os.environ.get("PORT", 5000)),
             debug=False,
             use_reloader=False,
@@ -329,5 +257,6 @@ except Exception as e:
     import traceback
 
     traceback.print_exc()
+    raise
 
  

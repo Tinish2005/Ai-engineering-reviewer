@@ -1,4 +1,5 @@
 import re
+from .c_family_lex import mask
 
 
 def analyze_c_metrics(code: str, is_cpp: bool = False) -> dict:
@@ -11,13 +12,14 @@ def analyze_c_metrics(code: str, is_cpp: bool = False) -> dict:
 
     # Very rough function detector: `return_type name(...)` on a single line followed by `{`
     function_pattern = r"\b\w[\w\s\*]*\s+(\w+)\s*\([^\)]*\)\s*\{"
-    function_count = len(re.findall(function_pattern, code))
+    clean = mask(code)
+    function_count = len(re.findall(function_pattern, clean))
 
     # C++ class detection
     class_count = 0
     if is_cpp:
-        class_count = len(re.findall(r"\bclass\s+\w+", code))
-        class_count += len(re.findall(r"\bstruct\s+\w+", code))
+        class_count = len(re.findall(r"\bclass\s+\w+", clean))
+        class_count += len(re.findall(r"\bstruct\s+\w+", clean))
 
     comment_ratio = round((comment / total) * 100, 1) if total else 0.0
 
@@ -33,38 +35,8 @@ def analyze_c_metrics(code: str, is_cpp: bool = False) -> dict:
 
 
 def analyze_c_complexity(code: str) -> dict:
-    decision_pattern = r"\b(if|for|while|case|switch|&&|\|\|)\b"
-    total_decisions = len(re.findall(decision_pattern, code))
-
-    est_cyclomatic = 1 + total_decisions
-
-    depth = 0
-    cognitive = 0
-    for line in code.splitlines():
-        stripped = line.strip()
-        opens = stripped.count("{")
-        closes = stripped.count("}")
-
-        for _ in re.findall(decision_pattern, stripped):
-            cognitive += 1 + depth
-
-        depth += opens - closes
-        depth = max(0, depth)
-
-    if est_cyclomatic <= 5 and cognitive <= 8:
-        verdict = "simple"
-    elif est_cyclomatic <= 15 and cognitive <= 20:
-        verdict = "moderate"
-    else:
-        verdict = "complex"
-
-    return {
-        "cyclomatic": {"per_function": [], "max": est_cyclomatic},
-        "cognitive": {"per_function": [], "max": cognitive},
-        "verdict": verdict,
-        "findings": [],
-        "note": "C/C++ complexity is estimated at file level (regex-based).",
-    }
+    from .c_family_lex import complexity
+    return complexity(code)
 
 
 def check_c_cpp_security(code: str) -> list:
@@ -120,10 +92,12 @@ def check_c_cpp_security(code: str) -> list:
         },
     ]
 
-    lines = code.splitlines()
+    from .c_family_lex import mask
+    lines = mask(code, literals=False).splitlines()
+    executable = mask(code).splitlines()
     for entry in patterns:
         for i, line in enumerate(lines, start=1):
-            if re.search(entry["pattern"], line):
+            if any(executable[i-1][m.start():m.start()+1].strip() for m in re.finditer(entry["pattern"], line)):
                 findings.append({
                     "title": entry["title"],
                     "category": "Security",
@@ -133,6 +107,9 @@ def check_c_cpp_security(code: str) -> list:
                     "impact": entry["impact"],
                     "recommendation": entry["recommendation"],
                 })
+    for i, line in enumerate(executable, 1):
+        if re.search(r'(^|[;{}])\s*(?:std::)?scanf\s*\(', line):
+            findings.append({'title':'Unchecked scanf() result', 'category':'Security', 'severity':'medium', 'location':{'line':i}, 'reason':'A standalone scanf call discards its return value.', 'impact':'Failed input may leave destination data uninitialized.', 'recommendation':'Check the number of successfully assigned items before using the destination.'})
     return findings
 
 

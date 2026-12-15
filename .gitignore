@@ -12,3 +12,22 @@ __pycache__/
 .DS_Store
 .vscode/
 .idea
+venv/
+*.bak
+Loop_*.zip
+frontend/node_modules/
+frontend/dist/
+.env.*
+!.env.example
+data/*.db*
+evaluation/latest_results.json
+
+# Additional temporary and generated files
+*.zip
+frontend_backup_*/
+*.log
+.pytest_cache/
+*.pyo
+data/*.sqlite*
+data/*.sqlite3*
+exports/

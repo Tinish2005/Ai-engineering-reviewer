@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {component,historyStats,complexityRows,assessmentLabel,requireReport} from '../src/viewModel.js';
+test('history is real, empty scores unknown',()=>{assert.deepEqual(historyStats([]),{count:0,best:null});assert.deepEqual(historyStats([{score:12},{score:74},{score:null}]),{count:3,best:74});});
+test('finding list selected by title',()=>{const report={components:[{type:'finding_list',title:'Security'},{type:'finding_list',title:'Maintainability'}]};assert.equal(component(report,'finding_list','Maintainability').title,'Maintainability');assert.equal(component(null,'score_card'),undefined);});
+test('complexity joins by scope and line without losing zero',()=>{assert.deepEqual(complexityRows([{name:'f',line:1,value:1},{name:'f',line:5,value:2}],[{name:'f',line:1,value:0}]),[{name:'f',line:1,cyclomatic:1,cognitive:0},{name:'f',line:5,cyclomatic:2}]);});
+test('unknown validation does not imply success',()=>{assert.equal(assessmentLabel('unknown'),'Validation unavailable');assert.equal(assessmentLabel('static_checks_failed'),'Static checks failed');});
+test('review response validation',()=>{assert.throws(()=>requireReport({type:'error',message:'bad'},'review'),/bad/);assert.throws(()=>requireReport({type:'review'},'review'));const r={type:'review',components:[]};assert.equal(requireReport(r,'review'),r);});
+test('refactor response validation',()=>{assert.throws(()=>requireReport({type:'refactor_assessment',validation:{},refactored_code:''},'refactor_assessment'));const r={type:'refactor_assessment',validation:{status:'static_checks_failed'},refactored_code:'x=1'};assert.equal(requireReport(r,'refactor_assessment'),r);});
+test('no change is distinct from failed validation',()=>{assert.equal(assessmentLabel('no_changes'),'No refactoring necessary within analysis scope');});

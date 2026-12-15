@@ -1,0 +1,368 @@
+[
+  {
+    "kind": "security",
+    "id": "s01-dynamic-eval",
+    "code": "def f(x):\n    return eval(x)",
+    "expected": [
+      [
+        "Use of eval()",
+        "critical",
+        2
+      ]
+    ]
+  },
+  {
+    "kind": "security",
+    "id": "s02-fixed-eval",
+    "code": "eval(\"2+2\")",
+    "expected": [
+      [
+        "Use of eval()",
+        "medium",
+        1
+      ]
+    ]
+  },
+  {
+    "kind": "security",
+    "id": "s03-comment",
+    "code": "# eval(x)\nmessage = \"os.system(x)\"",
+    "expected": []
+  },
+  {
+    "kind": "security",
+    "id": "s04-alias",
+    "code": "import os as o\no.system(cmd)",
+    "expected": [
+      [
+        "Use of os.system()",
+        "high",
+        2
+      ]
+    ]
+  },
+  {
+    "kind": "security",
+    "id": "s05-secret",
+    "code": "api_key = \"example-not-a-real-key\"",
+    "expected": [
+      [
+        "Potential hardcoded credential",
+        "high",
+        1
+      ]
+    ]
+  },
+  {
+    "kind": "security",
+    "id": "s06-env",
+    "code": "import os\napi_key = os.getenv(\"API_KEY\")",
+    "expected": []
+  },
+  {
+    "kind": "security",
+    "id": "s07-pickle",
+    "code": "from pickle import loads as decode\ndecode(blob)",
+    "expected": [
+      [
+        "Use of pickle.loads()",
+        "critical",
+        2
+      ]
+    ]
+  },
+  {
+    "kind": "security",
+    "id": "s08-fixed-process",
+    "code": "import subprocess\nsubprocess.run([\"echo\", \"hello\"], shell=False)",
+    "expected": []
+  },
+  {
+    "kind": "security",
+    "id": "s09-arbitrary-process",
+    "code": "import subprocess\nsubprocess.run(args, shell=False)",
+    "expected": [
+      [
+        "Potential arbitrary subprocess command",
+        "high",
+        2
+      ]
+    ]
+  },
+  {
+    "kind": "security",
+    "id": "s10-shadow",
+    "code": "def eval(x):\n    return x\neval(1)",
+    "expected": []
+  },
+  {
+    "kind": "security",
+    "id": "s11-shell",
+    "code": "import subprocess\nsubprocess.run(cmd, shell=True)",
+    "expected": [
+      [
+        "Subprocess uses a shell",
+        "high",
+        2
+      ]
+    ]
+  },
+  {
+    "kind": "security",
+    "id": "s12-sql-injection",
+    "code": "import sqlite3\ndef f(cursor, user):\n    cursor.execute(\"SELECT * FROM users WHERE name = \"+user)",
+    "expected": [
+      [
+        "Potential SQL injection",
+        "high",
+        3
+      ]
+    ]
+  },
+  {
+    "kind": "security",
+    "id": "s13-secret-dict",
+    "code": "config = {\"password\": \"example-only\"}",
+    "expected": [
+      [
+        "Potential hardcoded credential",
+        "high",
+        1
+      ]
+    ]
+  },
+  {
+    "kind": "security",
+    "id": "s14-indirect-eval",
+    "code": "run = eval\nrun(user_input)",
+    "expected": [
+      [
+        "Use of eval()",
+        "critical",
+        2
+      ]
+    ]
+  },
+  {
+    "kind": "security",
+    "id": "s15-clean",
+    "code": "def total(xs):\n    return sum(xs)",
+    "expected": []
+  },
+  {
+    "kind": "maintainability",
+    "id": "m01-documented",
+    "code": "def f():\n    \"\"\"Return one.\"\"\"\n    return 1",
+    "expected": []
+  },
+  {
+    "kind": "maintainability",
+    "id": "m02-missing-doc",
+    "code": "def f():\n    return 1",
+    "expected": [
+      [
+        "Missing docstring in f()",
+        "low",
+        1
+      ]
+    ]
+  },
+  {
+    "kind": "maintainability",
+    "id": "m03-unused",
+    "code": "def f():\n    \"\"\"Return one.\"\"\"\n    temp = 2\n    return 1",
+    "expected": [
+      [
+        "Possibly unused local variable: temp",
+        "low",
+        3
+      ]
+    ]
+  },
+  {
+    "kind": "maintainability",
+    "id": "m04-unused-import",
+    "code": "import math\nx = 2",
+    "expected": [
+      [
+        "Possibly unused import: math",
+        "low",
+        1
+      ]
+    ]
+  },
+  {
+    "kind": "maintainability",
+    "id": "m05-todo",
+    "code": "# TODO: replace placeholder\nx = 2",
+    "expected": [
+      [
+        "Unresolved TODO/FIXME",
+        "low",
+        1
+      ]
+    ]
+  },
+  {
+    "kind": "maintainability",
+    "id": "m06-string",
+    "code": "message = \"TODO: sample\"",
+    "expected": []
+  },
+  {
+    "kind": "maintainability",
+    "id": "m07-silent",
+    "code": "try:\n    f()\nexcept ValueError:\n    pass",
+    "expected": [
+      [
+        "Silent exception handling",
+        "medium",
+        3
+      ]
+    ]
+  },
+  {
+    "kind": "maintainability",
+    "id": "m08-bare",
+    "code": "try:\n    f()\nexcept:\n    pass",
+    "expected": [
+      [
+        "Bare except with silent failure",
+        "medium",
+        3
+      ]
+    ]
+  },
+  {
+    "kind": "maintainability",
+    "id": "m09-file",
+    "code": "def f():\n    \"\"\"Read file.\"\"\"\n    h = open(\"x\")\n    data = h.read()\n    h.close()\n    return data",
+    "expected": [
+      [
+        "Manual file resource management",
+        "low",
+        3
+      ]
+    ]
+  },
+  {
+    "kind": "maintainability",
+    "id": "m10-context",
+    "code": "def f():\n    \"\"\"Read file.\"\"\"\n    with open(\"x\") as h:\n        return h.read()",
+    "expected": []
+  },
+  {
+    "kind": "maintainability",
+    "id": "m11-local-import",
+    "code": "def f():\n    \"\"\"Return one.\"\"\"\n    import math\n    return 1",
+    "expected": [
+      [
+        "Possibly unused import: math",
+        "low",
+        3
+      ]
+    ]
+  },
+  {
+    "kind": "maintainability",
+    "id": "m12-leak",
+    "code": "def f():\n    \"\"\"Read file.\"\"\"\n    h = open(\"x\")\n    return h.read()",
+    "expected": [
+      [
+        "Manual file resource management",
+        "low",
+        3
+      ]
+    ]
+  },
+  {
+    "kind": "complexity",
+    "id": "c01-straight",
+    "code": "def f():\n    return 1",
+    "expected": [
+      1,
+      0
+    ]
+  },
+  {
+    "kind": "complexity",
+    "id": "c02-if",
+    "code": "def f(x):\n    if x:\n        return 1\n    return 0",
+    "expected": [
+      2,
+      1
+    ]
+  },
+  {
+    "kind": "complexity",
+    "id": "c03-nested",
+    "code": "def f(x,y):\n    if x:\n        if y:\n            return 1\n    return 0",
+    "expected": [
+      3,
+      3
+    ]
+  },
+  {
+    "kind": "complexity",
+    "id": "c04-elif",
+    "code": "def f(x):\n    if x == 1:\n        return 1\n    elif x == 2:\n        return 2\n    else:\n        return 0",
+    "expected": [
+      3,
+      3
+    ]
+  },
+  {
+    "kind": "complexity",
+    "id": "c05-boolean",
+    "code": "def f(x,y,z):\n    return x and y and z",
+    "expected": [
+      3,
+      1
+    ]
+  },
+  {
+    "kind": "complexity",
+    "id": "c06-loop",
+    "code": "def f(xs):\n    for x in xs:\n        if x:\n            return x",
+    "expected": [
+      3,
+      3
+    ]
+  },
+  {
+    "kind": "complexity",
+    "id": "c07-comprehension",
+    "code": "def f(xs):\n    return [x for x in xs if x]",
+    "expected": [
+      3,
+      3
+    ]
+  },
+  {
+    "kind": "complexity",
+    "id": "c08-except",
+    "code": "def f():\n    try:\n        g()\n    except ValueError:\n        return 0",
+    "expected": [
+      2,
+      1
+    ]
+  },
+  {
+    "kind": "complexity",
+    "id": "c09-nested-function",
+    "code": "def f():\n    def g(x):\n        if x:\n            return 1\n    return g",
+    "expected": [
+      2,
+      1
+    ]
+  },
+  {
+    "kind": "complexity",
+    "id": "c10-module",
+    "code": "if x:\n    print(x)",
+    "expected": [
+      2,
+      1
+    ]
+  }
+]

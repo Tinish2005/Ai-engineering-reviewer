@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {appendReport, readHistory, writeHistory, clearHistory, normalizeHistory, HISTORY_KEY, HISTORY_LIMIT} from '../src/browserHistory.js';
+const time = new Date('2026-12-15T08:00:00Z');
+const review = (overall=79)=>({type:'review', language:'python', original_code:'SECRET', components:[{type:'score_card',overall,scoring_version:'3.0',notes:['SECRET']}]});
+const storage = ()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};};
+test('stores only metadata and survives reload',()=>{const s=storage();const rows=appendReport([],review(),time);assert.equal(writeHistory(s,rows),true);assert.deepEqual(readHistory(s),{rows,error:false});assert.equal(s.getItem(HISTORY_KEY).includes('SECRET'),false);assert.equal(rows[0].score,79);});
+test('refactor stores one candidate and original score with status',()=>{const rows=appendReport([],{type:'refactor_assessment',original_review:review(24),refactored_review:review(69),validation:{status:'static_checks_failed'},refactored_code:'SECRET'},time);assert.equal(rows.length,1);assert.equal(rows[0].originalScore,24);assert.equal(rows[0].status,'static_checks_failed');assert.equal(rows[0].score,69);assert.equal(JSON.stringify(rows).includes('SECRET'),false);});
+test('invalid responses and scores ignored; zero valid',()=>{assert.deepEqual(appendReport([],{},time),[]);assert.deepEqual(appendReport([],review(101),time),[]);assert.equal(appendReport([],review(0),time)[0].score,0);});
+test('bounded storage and distinct IDs even same timestamp',()=>{let rows=[];for(let i=0;i<110;i++)rows=appendReport(rows,review(i%101),time);assert.equal(rows.length,HISTORY_LIMIT);assert.equal(new Set(rows.map(r=>r.id)).size,100);});
+test('sanitizes corrupt and extra fields',()=>{const rows=appendReport([],review(),time);assert.deepEqual(normalizeHistory([{...rows[0],code:'SECRET'},null,{}]),rows);const s=storage();s.setItem(HISTORY_KEY,'{');assert.equal(readHistory(s).error,true);});
+test('blocked storage does not throw',()=>{assert.equal(readHistory(undefined).error,true);assert.equal(writeHistory(undefined,[]),false);assert.equal(clearHistory(undefined),false);});
+test('clear removes only history key',()=>{const s=storage();s.setItem('other','value');writeHistory(s,appendReport([],review(),time));assert.equal(clearHistory(s),true);assert.deepEqual(readHistory(s).rows,[]);assert.equal(s.getItem('other'),'value');});
+test('different browsers are isolated',()=>{const a=storage(),b=storage();writeHistory(a,appendReport([],review(),time));assert.equal(readHistory(a).rows.length,1);assert.equal(readHistory(b).rows.length,0);});

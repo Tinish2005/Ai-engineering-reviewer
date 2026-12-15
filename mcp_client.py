@@ -113,5 +113,11 @@ def call_tool(name, arguments):
         return await _session.call_tool(name, arguments=arguments)
 
     fut = asyncio.run_coroutine_threadsafe(_do_call(), _loop)
-    result = fut.result(timeout=120)
+    try:
+        result = fut.result(timeout=120)
+    except TimeoutError:
+        fut.cancel()
+        raise
+    if getattr(result, "isError", False):
+        raise RuntimeError("MCP tool failed; no valid result was returned.")
     return _extract_tool_output(result)

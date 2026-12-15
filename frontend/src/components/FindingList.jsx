@@ -1,74 +1,36 @@
-function FindingList({
-  title,
-  findings = [],
-}) {
+import { Fragment } from 'react';
+import { severityClass } from '../viewModel';
+
+export function Finding({ finding }) {
+  const sev = severityClass(finding.severity);
+  const line = finding.location?.line;
+  const rows = [['Reason', finding.reason], ['Impact', finding.impact], ['Recommendation', finding.recommendation]].filter(([, v]) => v);
   return (
-    <div className="card">
-      <h2>{title}</h2>
-
-      {findings.length === 0 ? (
-        <div className="success-box">
-          ✅ No Findings Detected
-        </div>
-      ) : (
-        findings.map((finding, index) => (
-          <div
-            key={index}
-            className="finding-card"
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent:
-                  "space-between",
-                alignItems: "center",
-              }}
-            >
-              <h3>{finding.title}</h3>
-
-              <span
-                style={{
-                  background:
-                    finding.severity === "high"
-                      ? "#dc2626"
-                      : finding.severity ===
-                        "medium"
-                      ? "#ca8a04"
-                      : "#2563eb",
-                  color: "white",
-                  padding:
-                    "4px 10px",
-                  borderRadius:
-                    "999px",
-                }}
-              >
-                {finding.severity}
-              </span>
-            </div>
-
-            <p>
-              <strong>Reason:</strong>{" "}
-              {finding.reason}
-            </p>
-
-            <p>
-              <strong>Impact:</strong>{" "}
-              {finding.impact}
-            </p>
-
-            <p>
-              <strong>
-                Recommendation:
-              </strong>{" "}
-              {
-                finding.recommendation
-              }
-            </p>
-          </div>
-        ))
-      )}
-    </div>
+    <article className={`f s-${sev}`}>
+      <div className="t">
+        <span className={`tag s-${sev}`}>{finding.severity || 'unknown'}</span>
+        <h3>{finding.title}</h3>
+        {line > 0 && <span className="ln">line {line}</span>}
+      </div>
+      {rows.length > 0 && <dl>{rows.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl>}
+    </article>
   );
 }
 
-export default FindingList;
+export function FindingSection({ title, findings = [], coverage }) {
+  return (
+    <section className="card">
+      <div className="sec">
+        <h2>{title}</h2><span className="cnt">{findings.length}</span>
+        {coverage != null && <span className="mut small">Docstring coverage: {coverage}%</span>}
+      </div>
+      {findings.length
+        ? findings.map((finding, i) => <Finding key={i} finding={finding} />)
+        : <p className="nonefound">No findings reported by this analyzer. This does not establish safety or correctness.</p>}
+    </section>
+  );
+}
+
+export default function FindingList({ title, findings = [], docstring_coverage_pct }) {
+  return <FindingSection title={title} findings={findings} coverage={docstring_coverage_pct} />;
+}

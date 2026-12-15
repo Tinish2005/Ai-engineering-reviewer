@@ -1,4 +1,4 @@
-﻿import json
+import json
 from mcp.server.fastmcp import FastMCP
 from tools import (
     analyze_metrics,
@@ -11,7 +11,7 @@ from tools import (
     language_label,
 )
 from core import run_review
-from ai_layer import generate_review_reasoning, generate_fixed_code
+from ai_layer import generate_review_reasoning, generate_fixed_code, GenerationUnavailable, QuotaExhausted
 
 mcp = FastMCP("AI Engineering Reviewer")
 
@@ -53,6 +53,7 @@ def check_company_rules(code: str) -> dict:
         "complexity": analyze_complexity(code),
         "security": check_security(code),
         "maintainability": analyze_maintainability(code),
+        "language": detect_language(code),
     }
     return _check_company_rules(code, review_data)
 
@@ -65,6 +66,7 @@ def get_engineering_score(code: str) -> dict:
         "complexity": analyze_complexity(code),
         "security": check_security(code),
         "maintainability": analyze_maintainability(code),
+        "language": detect_language(code),
     }
     rule_check = _check_company_rules(code, review_data)
     return compute_engineering_score(review_data, rule_check)
@@ -87,15 +89,25 @@ def full_review(code: str) -> dict:
 
 
 @mcp.tool()
-def generate_refactored_code(code: str) -> str:
+def generate_refactored_code(code: str, feedback: str = "") -> dict:
     """Return a refactored version of the code."""
     review_data = {
         "metrics": analyze_metrics(code),
         "complexity": analyze_complexity(code),
         "security": check_security(code),
         "maintainability": analyze_maintainability(code),
+        "language": detect_language(code),
     }
-    return generate_fixed_code(code, review_data)
+    review_data["language"] = detect_language(code)
+    review_data["rule_check"] = _check_company_rules(code, review_data)
+    if feedback:
+        review_data["previous_candidate_validation_feedback"] = feedback[:4000]
+    try:
+        return {"type": "generated_code", "code": generate_fixed_code(code, review_data)}
+    except QuotaExhausted:
+        return {"type": "generation_unavailable", "reason": "quota_exhausted"}
+    except GenerationUnavailable:
+        return {"type": "generation_unavailable", "reason": "generation_unavailable"}
 
 
 if __name__ == "__main__":
