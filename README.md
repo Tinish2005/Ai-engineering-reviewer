@@ -1,81 +1,139 @@
 # AI Engineering Reviewer
 
-An MCP-powered code review workspace combining deterministic static analysis, configurable engineering policies, and Gemini-assisted reasoning and refactoring. The application independently evaluates generated candidates rather than treating LLM output as verified code.
+An MCP-powered engineering review platform combining deterministic static code analysis, configurable engineering policies, and Gemini-assisted reasoning and refactoring.
 
-**Static analysis only — not a runtime verifier.** Submitted code is never executed.
+The platform independently evaluates AI-generated code against security, complexity, maintainability and engineering standards before determining whether a candidate passes static validation.
 
-## Demo
-
-- [Frontend](https://ai-engineering-reviewer.vercel.app)
-- [Backend health endpoint](https://ai-engineering-reviewer.onrender.com/health)
-
-These are the existing deployment addresses; the latest local release may not yet be deployed.
+**Submitted code is never executed. Static validation does not establish runtime correctness or behavioral equivalence.**
 
 ## Features
 
-- Python AST-based security and maintainability checks, including credential defaults, unsafe calls, selected injection patterns, unused names, and resource management.
-- Cyclomatic and cognitive complexity estimates with Python scope-level results.
-- Configurable YAML engineering policies with pass, fail and not-checked statuses.
-- Deterministic engineering score (Rubric 3.0), severity deductions and score caps.
-- Gemini-generated review summaries and refactoring candidates, validated structured responses, provider fallback and deterministic review fallback.
-- Static candidate assessment and one validation-feedback regeneration when eligible; unchanged clean code has a distinct no-change status.
-- Java, C and C++ heuristic analysis with explicit coverage limitations.
-- React workspace, Monaco editor and component-based rendering of structured review results.
-- JSON, Markdown and compact PDF reports; browser-local analysis history, optional private SQLite history and Langfuse observability integration.
+- **Static Code Analysis:** Python AST-based security, complexity and maintainability analysis.
+- **Engineering Scoring:** Deterministic Rubric 3.0 scoring with weighted categories, severity deductions and score caps.
+- **Company Policies:** Configurable YAML-based engineering rules.
+- **AI-Assisted Review:** Gemini-generated explanations and actionable recommendations.
+- **Intelligent Refactoring:** AI-generated candidates with independent static validation and feedback-based regeneration.
+- **MCP Integration:** Reusable engineering tools exposed through the Model Context Protocol.
+- **Multi-Language Support:** Python, Java, C and C++, with language-specific analysis coverage.
+- **Interactive Workspace:** React dashboard with Monaco Editor, findings, code comparison and validation results.
+- **Engineering Reports:** PDF, JSON and Markdown exports.
+- **Observability:** Optional Langfuse generation tracing.
+- **Review History:** Browser-local analysis metadata and optional private SQLite history.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    A[React / Monaco] -->|HTTP| B[Flask API]
-    B -->|MCP client / stdio| C[MCP server]
-    C --> D[Deterministic analysis pipeline]
-    D --> E[Security / maintainability / complexity / metrics]
-    D --> F[YAML rule engine]
-    E --> G[Rubric 3.0 scoring]
-    F --> G
-    G --> H[Gemini review reasoning]
-    C --> I[Gemini refactor candidate]
-    I --> B
-    B --> J[Static candidate validation and bounded feedback retry]
-    J --> C
-    B --> K[PDF / JSON / Markdown exports]
-    D -.-> L[Optional Langfuse telemetry]
-    D -.-> M[Private local SQLite history]
-    A -.-> N[Browser-local metadata history]
+    A[React Frontend / Monaco Editor] -->|REST API| B[Flask Backend]
+    B -->|MCP Client / stdio| C[MCP Server]
+    C --> D[Static Analysis Pipeline]
+    D --> E[Security Analysis]
+    D --> F[Complexity Analysis]
+    D --> G[Maintainability Analysis]
+    D --> H[YAML Rule Engine]
+    E --> I[Rubric 3.0 Scoring]
+    F --> I
+    G --> I
+    H --> I
+    I --> J[Gemini Reasoning]
+    C --> K[Gemini Refactoring]
+    K --> L[Independent Static Validation]
+    L -->|Eligible failed candidate| M[Feedback Regeneration]
+    M --> L
+    L --> B
+    B --> N[PDF / JSON / Markdown]
+    J -.-> O[Langfuse]
+    K -.-> O
+    A -.-> P[Browser History]
 ```
 
-MCP exposes reusable analysis and refactoring capabilities across a stdio transport. Flask handles the HTTP interface and refactor assessment orchestration; the deterministic engine computes findings and scores, while Gemini explains findings and proposes changes. Generated code is not automatically applied or executed.
+The Flask backend manages HTTP requests and refactor assessment orchestration. The MCP server exposes reusable engineering capabilities through stdio communication, separating tool execution from the application interface.
 
-## Technology stack
+Engineering findings and scores are calculated deterministically. Gemini provides explanations and proposes refactoring candidates but does not determine engineering scores.
 
-| Layer | Technology |
+## Technology Stack
+
+| Layer | Technologies |
 |---|---|
 | Frontend | React, Vite, Monaco Editor, Axios, Recharts |
 | Backend | Python, Flask, Flask-CORS |
-| Protocol | Model Context Protocol (MCP), stdio |
-| Analysis | Python AST, lexical heuristics for Java/C/C++ |
-| AI | Google Gemini (primary `gemini-2.5-flash`) |
-| Policy | YAML / PyYAML |
+| Protocol | Model Context Protocol (MCP) |
+| Static Analysis | Python AST, lexical analysis |
+| Generative AI | Google Gemini |
+| Engineering Policies | YAML, PyYAML |
 | Observability | Langfuse |
-| Storage | Browser localStorage (metadata only); SQLite (optional private backend history) |
+| Storage | localStorage, SQLite |
 | Reporting | ReportLab, JSON, Markdown |
+| Testing | Python unittest, Node.js Test Runner |
+| Deployment | Vercel, Render |
 
-## Engineering scoring
+## Engineering Analysis
 
-| Category | Default weight |
+### Language Coverage
+
+| Language | Analysis Method |
+|---|---|
+| Python | AST-based structural analysis |
+| Java | Limited heuristic analysis |
+| C | Limited heuristic analysis |
+| C++ | Limited heuristic analysis |
+
+Python receives the most comprehensive analysis. Unsupported checks in other languages are explicitly marked as `not_checked`.
+
+### Security Analysis
+
+The analyzer identifies selected security patterns, including:
+
+- Potential hardcoded credentials and insecure credential fallbacks.
+- Unsafe dynamic code execution.
+- Unsafe command execution.
+- Potential injection risks.
+- Selected dangerous API usage.
+
+### Complexity Analysis
+
+- Cyclomatic complexity.
+- Cognitive complexity.
+- Function-level and scope-level metrics for Python.
+- File-level estimates for Java, C and C++.
+
+### Maintainability Analysis
+
+- Missing documentation.
+- Excessive function parameters.
+- Potentially unused imports and parameters.
+- Silent exception handling.
+- Manual resource management.
+- Structural maintainability issues.
+
+## Engineering Scoring — Rubric 3.0
+
+| Category | Default Weight |
 |---|---:|
 | Security | 35% |
 | Complexity | 25% |
 | Maintainability | 20% |
 | Documentation | 10% |
-| Company rules | 10% |
+| Company Rules | 10% |
 
-Unavailable categories are handled separately and weights may be redistributed. The final score is constrained by applicable severity, complexity, maintainability and coverage caps. Critical security findings cap the score at 29, one high finding at 59, multiple high findings at 49, and limited non-Python analysis at 85. These are project-defined heuristic policies, not an industry certification or probability of correctness. Scores from different rubric versions are not directly comparable.
+The final engineering score is calculated using weighted category scores and applicable score caps.
 
-### Configurable policy (`rules.yaml`)
+| Condition | Maximum Score |
+|---|---:|
+| Critical security finding | 29 |
+| One high-severity security finding | 59 |
+| Multiple high-severity security findings | 49 |
+| Limited non-Python analysis | 85 |
 
-| Active rule | Default |
+Additional caps may apply based on structural complexity, maintainability and policy violations. Unavailable categories may have their weights redistributed.
+
+Scores represent project-defined engineering heuristics, not probabilities of correctness or security certifications.
+
+## Configurable Company Rules
+
+Engineering standards are defined in `rules.yaml`.
+
+| Rule | Default Threshold |
 |---|---|
 | Maximum function length | 20 lines |
 | Maximum cyclomatic complexity | 5 |
@@ -85,122 +143,291 @@ Unavailable categories are handled separately and weights may be redistributed. 
 | Forbidden calls | `eval`, `exec`, `os.system` |
 | Minimum documentation coverage | 50% |
 
-Unsupported checks are marked `not_checked`, not passed. The rule score covers evaluated rules only.
+Each evaluated rule receives a pass or fail status. Unsupported rules are marked as not checked and are not counted as passed.
 
-## Refactoring workflow
+## AI Refactoring and Validation
 
-1. Analyze the original source and generate a candidate using Gemini.
-2. Reanalyze the candidate using the same scoring rubric.
-3. Check language, code changes, Python syntax and public signatures where supported, serious security findings, score improvement and selected behavior-change indicators.
-4. If eligible, attempt one regeneration using failed-check feedback. Retain a visibly failed assessment if the replacement fails.
-5. Review the candidate manually and export the result. Static checks cannot establish semantic equivalence.
+The refactoring pipeline follows these stages:
 
-## Run locally (Windows PowerShell)
+1. Perform deterministic analysis of the original source.
+2. Generate a refactoring candidate using Gemini.
+3. Independently analyze the candidate using the same engineering rubric.
+4. Evaluate configured static validation checks.
+5. Attempt bounded feedback-based regeneration when eligible.
+6. Return the candidate, score comparison and validation assessment.
 
-From the repository root, using a compatible Python installation and Node.js version supported by the project's Vite release:
+Validation includes language consistency, scoring consistency, code changes, Python syntax, public callable signatures, security findings, score improvement and selected behavior-change indicators.
 
-```powershell
-python -m venv venv
-.\venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-Copy-Item .env.example .env
+An increased engineering score does not automatically qualify a candidate as an acceptable improvement.
+
+Candidates that fail validation are explicitly identified. Unchanged code is distinguished from failed validation.
+
+## MCP Integration
+
+The Model Context Protocol exposes engineering tools independently of the React frontend.
+
+The Flask application communicates with the MCP server over stdio, allowing compatible MCP clients to reuse the server's capabilities.
+
+This separation supports reusable tooling and independent client integration without embedding analysis implementation directly into the frontend.
+
+## Installation
+
+### Prerequisites
+
+- Python
+- Node.js and npm compatible with the project's Vite version
+- Gemini API key for AI functionality
+- Langfuse credentials, optionally
+
+Clone the repository:
+
+```bash
+git clone -b final-recovered-build https://github.com/Tinish2005/Ai-engineering-reviewer.git
+cd Ai-engineering-reviewer
 ```
 
-Skip environment creation and copying if you already have a working `venv` and `.env`. Never overwrite real credentials. Configure `.env` privately:
+### Backend Setup
+
+Create a virtual environment:
+
+```bash
+python -m venv venv
+```
+
+Activate on Windows PowerShell:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+```
+
+Activate on Linux or macOS:
+
+```bash
+source venv/bin/activate
+```
+
+Install dependencies:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Create a `.env` file using `.env.example` as the template.
+
+Configure the required environment variables:
 
 ```dotenv
 GEMINI_API_KEY=
+
 LANGFUSE_SECRET_KEY=
 LANGFUSE_PUBLIC_KEY=
 LANGFUSE_HOST=https://cloud.langfuse.com
-ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://ai-engineering-reviewer.vercel.app
+
+ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 ENABLE_LOCAL_HISTORY=false
 ```
 
-Gemini credentials enable AI features; deterministic review can remain available when AI reasoning fails. Langfuse credentials are optional.
+Langfuse configuration is optional. Never commit real credentials to the repository.
 
-**Terminal 1 (backend):**
+Start the backend:
 
-```powershell
-.\venv\Scripts\Activate.ps1
+```bash
 python app.py
 ```
 
-**Terminal 2 (frontend):**
+### Frontend Setup
 
-```powershell
+Open a separate terminal:
+
+```bash
 cd frontend
 npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`. Backend health: `http://localhost:5000/health`. To override the API address, set `VITE_API_BASE_URL` in `frontend/.env.local` before starting or building the frontend. `python app.py` uses Flask's development server for local testing.
+Local application addresses:
 
-## API overview
+- Frontend: `http://localhost:5173`
+- Backend: `http://127.0.0.1:5000`
+- Health endpoint: `http://127.0.0.1:5000/health`
 
-| Method | Endpoint | Purpose |
+The frontend API address can be configured using `VITE_API_BASE_URL` in `frontend/.env.local`.
+
+## API Reference
+
+| Method | Endpoint | Description |
 |---|---|---|
-| GET | `/health` | Service health |
-| POST | `/review` | Review source (`{"code":"..."}`) |
-| POST | `/refactor` | Generate and assess candidate (`{"code":"..."}`) |
-| GET | `/history` | Optional local review history |
-| POST | `/export/<format>` | Export current report payload (`pdf`, `json`, `markdown`) |
+| GET | `/health` | Backend health check |
+| POST | `/review` | Analyze submitted source code |
+| POST | `/refactor` | Generate and assess a refactoring candidate |
+| GET | `/history` | Optional private backend history |
+| POST | `/export/pdf` | Generate PDF report |
+| POST | `/export/json` | Generate JSON report |
+| POST | `/export/markdown` | Generate Markdown report |
 
-## Tests and evaluation
+Example review request body:
 
-Latest local regression results: **190 Python tests and 7 JavaScript tests passed** (separate runs); frontend production build passed before the PDF-only patch. The browser-history patch adds eight passing Node tests (15 JavaScript tests total in the patch environment); verify the updated production build locally.
+```json
+{
+  "code": "def add(a, b):\n    return a + b"
+}
+```
 
-| Curated benchmark | Exact cases matched |
+## Testing and Evaluation
+
+The project includes automated regression tests, curated evaluation fixtures and scoring-profile verification.
+
+### Latest Local Verification
+
+| Verification | Result |
+|---|---|
+| Python regression tests | 190/190 passed |
+| Frontend regression tests | 21/21 passed |
+| Curated evaluation benchmark | 37/37 passed |
+| Scoring profiles | 12/12 passed |
+| Frontend production build | Passed |
+| npm dependency audit | 0 reported vulnerabilities at verification |
+
+### Curated Evaluation Benchmark
+
+| Category | Expected Cases Matched |
 |---|---:|
 | Security | 15/15 |
 | Maintainability | 12/12 |
 | Complexity | 10/10 |
 | Total | 37/37 |
-| Developer-defined scoring profiles | 12/12 |
 
-These are developer-authored regression fixtures, not independent real-world accuracy estimates. Live testing included clean, moderate and critically vulnerable Python snippets (scores 100, 79 and 24), plus Java, C and C++ samples. A previously 17-page example was redesigned into a five-page PDF; longer reports may paginate further.
+These are developer-authored regression fixtures designed to verify expected analyzer behavior. They do not represent independent real-world accuracy measurements.
 
-```powershell
+### Run Backend Tests
+
+From the repository root:
+
+```bash
 python -m unittest discover -s tests -v
+```
+
+### Run Evaluation
+
+```bash
 python -m evaluation.run_benchmark
 python -m evaluation.run_quality_profiles
+```
+
+### Run Frontend Tests
+
+```bash
 cd frontend
-node --test tests/viewModel.test.js
+npm ci
+npm test
+npm run lint
 npm run build
 ```
 
-## Project structure
+### End-to-End Verification
+
+Local and deployed application testing has covered:
+
+- Engineering review.
+- Successful static refactor assessment.
+- Rejection of unsafe refactoring candidates.
+- AI reasoning fallback.
+- Original and candidate code comparison.
+- Browser history.
+- PDF, JSON and Markdown exports.
+
+## Observability
+
+Langfuse provides optional Gemini generation tracing, including model metadata and generation observations.
+
+SDK authentication and synthetic trace delivery have been verified against Langfuse Cloud.
+
+Telemetry failures are handled independently so they do not prevent deterministic code analysis.
+
+## Reports and Review History
+
+Engineering reports include analysis findings, scoring information, company policies, source code and refactor validation results.
+
+Supported formats:
+
+- PDF for structured engineering reports.
+- JSON for machine-readable analysis.
+- Markdown for readable documentation.
+
+Browser history stores up to 100 analysis metadata records, including scores, language, timestamps and assessment status.
+
+Submitted source code and findings are not stored in browser history. Shared backend history is disabled by default.
+
+## Project Structure
 
 ```text
-app.py                 Flask endpoints and assessment orchestration
-core.py                Deterministic review pipeline
-server.py              MCP server tools
-mcp_client.py          MCP client transport
-ai_layer.py            Gemini integration and fallback
-langfuse_client.py     Optional telemetry
-rules.yaml             Configurable engineering policy
-tools/                 Analysis, scoring, validation, history and exports
-evaluation/            Curated benchmark and scoring profiles
-tests/                 Python regression tests
-frontend/              React/Vite workspace and JavaScript tests
-data/                  Local database (not for publication)
+AI-Engineering-Reviewer/
+├── app.py
+├── core.py
+├── server.py
+├── mcp_client.py
+├── ai_layer.py
+├── langfuse_client.py
+├── rules.yaml
+├── requirements.txt
+├── .env.example
+├── tools/
+│   ├── security.py
+│   ├── complexity.py
+│   ├── maintainability.py
+│   ├── rule_engine.py
+│   ├── scorer.py
+│   ├── refactor_validation.py
+│   ├── refactor_retry.py
+│   ├── exporter.py
+│   └── pdf_exporter.py
+├── evaluation/
+├── tests/
+└── frontend/
+    ├── public/
+    ├── src/
+    ├── tests/
+    ├── package.json
+    └── vite.config.js
 ```
-
-## Limitations and privacy
-
-- Python analysis is static and heuristic; dynamic dispatch, interprocedural data flow and semantic bugs may escape detection.
-- Java/C/C++ use file-level lexical estimates; compiler validation and public interface verification are not implemented for these languages.
-- A high score or successful static assessment is not evidence of functional correctness, security or behavior preservation.
-- AI reasoning may be unavailable or rejected by structured-output validation. Refactoring can change error handling or other behavior and requires human review.
-- Review findings may be sent to Gemini; refactoring sends source code. Reports include source code. Do not submit real secrets or confidential code.
-- The frontend stores up to 100 analysis metadata records in browser localStorage: scores, dates, language, rubric, analysis type and refactor assessment status. No submitted code, findings or credentials are stored in browser history. Clear history removes only this application’s history key. History is specific to the browser profile and origin; people sharing that profile can see it. Shared server history is disabled by default. Optional private SQLite history remains available through the backend API; older databases are not automatically deleted.
-- No application-level rate limiting is implemented; public users share the configured Gemini quota. This is a portfolio demonstration, not a hardened production service.
-- Langfuse integration is covered by mocked tests; live telemetry should be verified with the configured account.
 
 ## Deployment
 
-Existing deployment targets: Render (backend) and Vercel (frontend). Configure secrets only on the backend, set the allowed frontend origin, keep shared history disabled, and configure `VITE_API_BASE_URL` for the frontend if necessary. Verify health, review, refactoring and downloads after deploying. Use a production WSGI server for a production deployment rather than Flask's development server.
+The application is deployed using:
+
+- **Vercel:** React frontend.
+- **Render:** Flask backend.
+- **GitHub:** Source control.
+
+Backend credentials are managed through environment variables. Frontend communication is configured using the backend API URL and allowed origins.
+
+The Vite configuration includes an ESM alias for `decimal.js-light` to avoid a module-loading conflict between Monaco's AMD loader and Recharts.
+
+## Limitations
+
+- Static analysis cannot establish functional correctness or behavioral equivalence.
+- Python analysis may miss dynamic, interprocedural and semantic vulnerabilities.
+- Java, C and C++ analysis provides limited heuristic coverage.
+- AI-generated explanations and refactoring candidates may be inaccurate or fail structured-output validation.
+- Generated code requires human review before adoption.
+- Developer-authored benchmarks are not independent accuracy measurements.
+- Application-level rate limiting is not implemented. Visitors share the configured Gemini API quota.
+- Review findings may be sent to Gemini, and refactoring sends submitted source code. Reports may also contain source code.
+- This application is designed as an engineering portfolio demonstration rather than a hardened production service.
+
+Do not submit real credentials, proprietary code or confidential information.
+
+## Future Work
+
+- Independent security benchmarking using externally authored code samples.
+- Comparative evaluation against established static analysis tools.
+- Additional LLM evaluation and guardrail testing.
+- Expanded MCP client integration demonstrations.
 
 ## Author
 
-Tinish
+**Tinish**
+
+AI Engineering · Generative AI · Python Development
+
+[GitHub](https://github.com/Tinish2005)
