@@ -1,4 +1,4 @@
-# AI Engineering Reviewer
+﻿# AI Engineering Reviewer
 
 An MCP-powered engineering review platform combining deterministic static code analysis, configurable engineering policies, and Gemini-assisted reasoning and refactoring.
 
@@ -221,7 +221,7 @@ The external client can generate and review candidates, but does not directly in
 Clone the repository:
 
 ```bash
-git clone -b final-recovered-build https://github.com/Tinish2005/Ai-engineering-reviewer.git
+git clone https://github.com/Tinish2005/Ai-engineering-reviewer.git
 cd Ai-engineering-reviewer
 ```
 
@@ -387,7 +387,9 @@ Optional Langfuse instrumentation captures Flask request spans, MCP tool operati
 - Sanitized input/output summaries and counts rather than raw prompts, submitted source, generated code or credentials in generation telemetry.
 - Isolated automated tests that disable live telemetry; observability failures do not block deterministic analysis.
 
-Live local Flask and Claude Desktop workflows have been verified against Langfuse Cloud. In one external-client workflow, three successful Gemini generations recorded 3,822 total tokens, approximately $0.00264 estimated cost and 5.33 seconds of combined tool latency, with no retries or application-level model fallback. These are sample measurements, not performance guarantees or total Claude usage costs. Provider-reported model names may differ from requested names; both are recorded.
+Live Flask and Claude Desktop workflows have been verified against
+Langfuse Cloud, including distributed trace propagation, token usage,
+estimated costs, latency, validation outcomes and retry tracking.
 
 The upgraded telemetry must also be verified after deployment.
 
@@ -480,3 +482,4 @@ Do not submit real credentials, proprietary code or confidential information.
 AI Engineering · Generative AI · Python Development
 
 [GitHub](https://github.com/Tinish2005)
+
