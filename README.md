@@ -20,6 +20,13 @@ The platform independently evaluates AI-generated code against security, complex
 - **Observability:** Optional Langfuse tracing across Flask, MCP and Gemini, with token usage, latency and validation metadata.
 - **Review History:** Browser-local analysis metadata and optional private SQLite history.
 
+
+## Project Links
+
+- [Live Application](https://ai-engineering-reviewer.vercel.app/)
+- [Backend API Health](https://ai-engineering-reviewer.onrender.com/health)
+- [GitHub Repository](https://github.com/Tinish2005/Ai-engineering-reviewer)
+
 ## Architecture
 
 ```mermaid
