@@ -8,6 +8,7 @@ import sys
 import threading
 from contextlib import AsyncExitStack
 from typing import Any
+from trace_support import tool_meta
 
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
@@ -109,7 +110,11 @@ def call_tool(name, arguments):
     if not _ready.is_set() or _session is None or _loop is None:
         raise RuntimeError("MCP client is not started. Call mcp_client.start() first.")
 
+    meta = tool_meta()
+
     async def _do_call():
+        if meta is not None:
+            return await _session.call_tool(name, arguments=arguments, meta=meta)
         return await _session.call_tool(name, arguments=arguments)
 
     fut = asyncio.run_coroutine_threadsafe(_do_call(), _loop)

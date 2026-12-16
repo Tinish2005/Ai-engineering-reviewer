@@ -24,6 +24,7 @@ try:
     print("STEP 3: flask imported", flush=True)
 
     import mcp_client
+    from trace_support import trace_http, observation, update
 
     print("STEP 4: mcp_client imported", flush=True)
 
@@ -100,6 +101,7 @@ try:
     # =================================================
 
     @app.route("/review", methods=["POST"])
+    @trace_http("engineering_review")
     def review():
 
         try:
@@ -147,6 +149,7 @@ try:
     from tools.refactor_retry import retry_if_needed
 
     @app.route("/refactor", methods=["POST"])
+    @trace_http("engineering_refactor")
     def refactor_code():
 
         try:
@@ -158,8 +161,10 @@ try:
 
         try:
 
-            original_review = mcp_client.call_tool("full_review", {"code": code})
-            refactored_code = mcp_client.call_tool("generate_refactored_code", {"code": code})
+            with observation("original_review"):
+                original_review = mcp_client.call_tool("full_review", {"code": code})
+            with observation("candidate_generation"):
+                refactored_code = mcp_client.call_tool("generate_refactored_code", {"code": code})
             if isinstance(refactored_code, dict) and refactored_code.get('type') == 'generation_unavailable':
                 reason = refactored_code.get('reason')
                 if reason == 'quota_exhausted':
@@ -169,9 +174,17 @@ try:
                 refactored_code = refactored_code.get('code')
             if not isinstance(refactored_code, str) or not refactored_code.strip():
                 raise ValueError("Missing generated code")
-            refactored_review = mcp_client.call_tool("full_review", {"code": refactored_code})
-            validation = validate_refactor(code, refactored_code, original_review, refactored_review)
-            refactored_code, refactored_review, validation = retry_if_needed(mcp_client.call_tool, code, original_review, refactored_code, refactored_review, validation)
+            with observation("candidate_review"):
+                refactored_review = mcp_client.call_tool("full_review", {"code": refactored_code})
+            with observation("static_validation") as span:
+                validation = validate_refactor(code, refactored_code, original_review, refactored_review)
+                update(span, output={"assessment": validation["status"]})
+            if validation["status"] == "static_checks_failed":
+                with observation("validation_feedback_regeneration") as span:
+                    refactored_code, refactored_review, validation = retry_if_needed(mcp_client.call_tool, code, original_review, refactored_code, refactored_review, validation)
+                    update(span, output={"assessment": validation["status"], "regeneration": validation.get("regeneration", {})})
+            else:
+                refactored_code, refactored_review, validation = retry_if_needed(mcp_client.call_tool, code, original_review, refactored_code, refactored_review, validation)
         except Exception:
             return jsonify({"type": "error", "message": "Refactor generation or assessment failed."}), 502
         return jsonify({

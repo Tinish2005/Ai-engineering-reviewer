@@ -6,6 +6,7 @@ import os
 import re
 import time
 import logging
+import uuid
 from contextlib import ExitStack, contextmanager
 
 import httpx
@@ -27,6 +28,10 @@ class QuotaExhausted(GenerationUnavailable):
 
 class InvalidOutput(ValueError):
     pass
+
+
+class InvalidGrounding(InvalidOutput):
+    """Schema-valid review cites unsupported findings; do not retry."""
 
 
 ISSUE_FIELDS = ('title', 'severity', 'reason', 'impact')
@@ -110,15 +115,22 @@ def _status(exc):
     return getattr(exc, 'code', None) or getattr(exc, 'status_code', None)
 
 
+def _environment():
+    return os.getenv('LANGFUSE_TRACING_ENVIRONMENT') or ('production' if os.getenv('RENDER') == 'true' else 'local')
+
+
 @contextmanager
-def _trace(model):
-    # Observability must not block generation. Avoid sending submitted code or keys.
+def _trace(model, details=None):
+    # Only structured summaries; never send source, prompts or exception messages.
     stack = ExitStack()
     observation = None
     try:
         from langfuse_client import langfuse
-        observation = stack.enter_context(langfuse.start_as_current_observation(
-            name="gemini_generation", as_type="generation", model=model))
+        if langfuse is not None:
+            observation = stack.enter_context(langfuse.start_as_current_observation(
+                name="gemini_generation", as_type="generation", model=model,
+                input=details or {"operation": "manual_test"},
+                metadata={"environment": _environment(), **(details or {})}))
     except Exception:
         pass
     try:
@@ -130,45 +142,118 @@ def _trace(model):
             pass
 
 
-def _generate(prompt, instruction, schema, validator):
+def _observe(observation, **fields):
+    try:
+        if observation is not None:
+            observation.update(**fields)
+    except Exception:
+        pass
+
+
+def _record_usage(observation, response):
+    # Gemini reports candidates and thoughts separately. Do not invent missing counts.
+    details = {'actual_model': None, 'input_tokens': None, 'output_tokens': None,
+               'thinking_tokens': None, 'total_tokens': None}
+    try:
+        usage = getattr(response, 'usage_metadata', None)
+        counts = {}
+        for key, attr in (('input', 'prompt_token_count'),
+                          ('output', 'candidates_token_count'),
+                          ('output_reasoning', 'thoughts_token_count'),
+                          ('total', 'total_token_count')):
+            value = getattr(usage, attr, None)
+            if type(value) is int and value >= 0:
+                counts[key] = value
+        for key, field in (('input', 'input_tokens'), ('output', 'output_tokens'),
+                           ('output_reasoning', 'thinking_tokens'), ('total', 'total_tokens')):
+            details[field] = counts.get(key)
+        if counts:
+            _observe(observation, usage_details=counts)
+        version = getattr(response, 'model_version', None)
+        if isinstance(version, str) and version:
+            details['actual_model'] = version
+            _observe(observation, model=version)
+    except Exception:
+        pass
+    return details
+
+
+def _failure_reason(exc, status, retryable):
+    return ('invalid_ai_output' if isinstance(exc, InvalidOutput) else
+            'provider_authentication' if status == 401 else
+            'provider_permission' if status == 403 else
+            'model_unavailable' if status == 404 else
+            'provider_temporarily_unavailable' if retryable else 'generation_unavailable')
+
+
+def _generate(prompt, instruction, schema, validator, *, grounding=None, regeneration=False):
     primary = os.getenv('GEMINI_MODEL', 'gemini-2.5-flash').strip() or 'gemini-2.5-flash'
     fallback = os.getenv('GEMINI_FALLBACK_MODEL', 'gemini-flash-latest').strip()
     models = [primary, primary, fallback if fallback and fallback != primary else primary]
+    operation_id = uuid.uuid4().hex
+    operation = 'review_reasoning' if schema is REVIEW_SCHEMA else 'code_refactoring'
     for index, model in enumerate(models):
-        try:
-            with _trace(model) as observation:
+        details = {'operation': operation, 'operation_id': operation_id,
+                   'attempt': index + 1, 'max_attempts': 3, 'is_retry': index > 0,
+                   'requested_model': model,
+                   'fallback_model': model != primary, 'validation_feedback': bool(regeneration),
+                   'prompt_characters': len(prompt), 'instruction_characters': len(instruction)}
+        with _trace(model, details) as observation:
+            started = time.perf_counter()
+            stage = 'provider_request'
+            usage_summary = {'actual_model': None, 'input_tokens': None, 'output_tokens': None,
+                             'thinking_tokens': None, 'total_tokens': None}
+            try:
                 response = _get_client().models.generate_content(model=model, contents=prompt, config={
                     'system_instruction': instruction, 'response_mime_type': 'application/json',
                     'response_schema': schema, 'max_output_tokens': 8192,
                 })
+                usage_summary = _record_usage(observation, response)
+                stage = 'output_validation'
                 result = validator(_decode(response.text))
-                if observation is not None:
-                    try:
-                        observation.update(output={'status': 'schema_validated'})
-                    except Exception:
-                        pass
-            return result, model
-        except GenerationUnavailable:
-            raise
-        except Exception as exc:
-            status = _status(exc)
-            retryable = status in (408, 429, 500, 502, 503, 504) or isinstance(exc, (InvalidOutput, httpx.TransportError, TimeoutError))
-            log.warning('Gemini attempt %s failed (%s, status=%s)', index + 1, type(exc).__name__, status)
-            if status == 429:
-                raise QuotaExhausted('Gemini API quota or rate limit reached. Try again later, after your quota resets.') from None
-            if status == 404 and model == primary and fallback and fallback != primary:
-                if index < 2:
+                if grounding is not None:
+                    stage = 'grounding_validation'
+                    grounding(result)
+                summary = {'status': 'schema_validated', 'next_action': 'complete',
+                           'latency_ms': round((time.perf_counter() - started) * 1000, 2)}
+                if operation == 'review_reasoning':
+                    summary.update(priority_issue_count=len(result['priority_issues']),
+                                   suggestion_count=len(result['suggestions']),
+                                   summary_characters=len(result['summary']), grounding_validated=True)
+                else:
+                    summary.update(candidate_generated=True, output_characters=len(result))
+                summary.update(usage_summary)
+                _observe(observation, output=summary)
+                return result, model
+            except Exception as exc:
+                status = _status(exc)
+                retryable = status in (408, 429, 500, 502, 503, 504) or isinstance(exc, (InvalidOutput, httpx.TransportError, TimeoutError))
+                switch = status == 404 and model == primary and fallback and fallback != primary and index < 2
+                stop = stage == 'grounding_validation' or isinstance(exc, (GenerationUnavailable, InvalidGrounding)) or status == 429
+                retry = not stop and (bool(switch) or (retryable and index < 2))
+                reason = ('quota_exhausted' if status == 429 else
+                          'grounding_validation_failed' if isinstance(exc, InvalidGrounding) else
+                          getattr(exc, 'reason', 'generation_unavailable') if isinstance(exc, GenerationUnavailable) else
+                          _failure_reason(exc, status, retryable))
+                _observe(observation, level='ERROR', status_message=reason,
+                         output={**usage_summary, 'status': 'failed', 'stage': stage, 'error_type': type(exc).__name__,
+                                 'provider_status': status if type(status) is int else None,
+                                 'reason': reason, 'retry_scheduled': retry,
+                                 'next_action': 'switch_model' if retry and switch else 'retry' if retry else 'stop',
+                                 'latency_ms': round((time.perf_counter() - started) * 1000, 2)})
+                if stage == 'grounding_validation' or isinstance(exc, (GenerationUnavailable, InvalidGrounding)):
+                    raise
+                log.warning('Gemini attempt %s failed (%s, status=%s)', index + 1, type(exc).__name__, status)
+                if status == 429:
+                    raise QuotaExhausted('Gemini API quota or rate limit reached. Try again later, after your quota resets.') from None
+                if switch:
                     models[index + 1:] = [fallback] * (2-index)
                     continue
-            if not retryable or index == 2:
-                failure = GenerationUnavailable('Gemini generation unavailable. Retry later or check model configuration.')
-                failure.reason = ('invalid_ai_output' if isinstance(exc, InvalidOutput) else
-                                  'provider_authentication' if status == 401 else
-                                  'provider_permission' if status == 403 else
-                                  'model_unavailable' if status == 404 else
-                                  'provider_temporarily_unavailable' if retryable else 'generation_unavailable')
-                raise failure from None
-            time.sleep(1 if index == 0 else 2)
+                if not retryable or index == 2:
+                    failure = GenerationUnavailable('Gemini generation unavailable. Retry later or check model configuration.')
+                    failure.reason = _failure_reason(exc, status, retryable)
+                    raise failure from None
+        time.sleep(1 if index == 0 else 2)
     raise GenerationUnavailable('Gemini generation unavailable.')
 
 
@@ -209,12 +294,14 @@ def generate_review_reasoning(review_data: dict) -> dict:
                    'Distinguish dangerous patterns from proven exploitability. Prioritize by severity and give specific actionable advice. '
                    'Use exact finding titles and severities; explain uncertainty. Return the specified JSON.')
     try:
-        result, model = _generate(json.dumps(review_data, ensure_ascii=False), instruction, REVIEW_SCHEMA, _validate_review)
+        def check_grounding(result):
+            findings = _findings(review_data)
+            allowed = {(f['title'], f['severity']) for f in findings}
+            titles = {f['title'] for f in findings}
+            if any((f['title'], f['severity']) not in allowed for f in result['priority_issues']) or any(s['related_issue'] not in titles for s in result['suggestions']):
+                raise InvalidGrounding('Ungrounded finding')
+        result, model = _generate(json.dumps(review_data, ensure_ascii=False), instruction, REVIEW_SCHEMA, _validate_review, grounding=check_grounding)
         findings = _findings(review_data)
-        allowed = {(f['title'], f['severity']) for f in findings}
-        titles = {f['title'] for f in findings}
-        if any((f['title'], f['severity']) not in allowed for f in result['priority_issues']) or any(s['related_issue'] not in titles for s in result['suggestions']):
-            raise InvalidOutput('Ungrounded finding')
         # Never hide deterministic serious issues if the model omits them.
         included = {(f['title'], f['severity']) for f in result['priority_issues']}
         for f in findings:
@@ -244,5 +331,5 @@ def generate_fixed_code(code: str, review_data: dict) -> str:
                    'Never describe removed behavior as still implemented; do not silently truncate data or discard user input. '
                    'Return JSON with code containing the complete source, not a patch or explanation. Never execute the source.')
     payload = json.dumps({'code': code, 'review_data': review_data}, ensure_ascii=False)
-    result, _ = _generate(payload, instruction, CODE_SCHEMA, _validate_code)
+    result, _ = _generate(payload, instruction, CODE_SCHEMA, _validate_code, regeneration=bool(review_data.get("previous_candidate_validation_feedback")))
     return result

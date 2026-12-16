@@ -1,4 +1,5 @@
 import json
+from trace_support import trace_tool
 from mcp.server.fastmcp import FastMCP
 from tools import (
     analyze_metrics,
@@ -73,6 +74,7 @@ def get_engineering_score(code: str) -> dict:
 
 
 @mcp.tool()
+@trace_tool(mcp, "get_ai_reasoning")
 def get_ai_reasoning(review_data: str) -> dict:
     """Use Gemini to reason over deterministic findings."""
     try:
@@ -83,12 +85,14 @@ def get_ai_reasoning(review_data: str) -> dict:
 
 
 @mcp.tool()
+@trace_tool(mcp, "full_review")
 def full_review(code: str) -> dict:
     """Run the full engineering review pipeline."""
     return run_review(code)
 
 
 @mcp.tool()
+@trace_tool(mcp, "generate_refactored_code")
 def generate_refactored_code(code: str, feedback: str = "") -> dict:
     """Return a refactored version of the code."""
     review_data = {
