@@ -13,8 +13,8 @@ const SCOPE = [
   [ListChecks, 'Static validation', 'Independent reanalysis, interface and security checks.'],
 ];
 
-export default function SourceWorkspace({ code, onCode, language, onLanguage, languages, busy, onSubmit, open, onToggle }) {
-  const disabled = !!busy || !code.trim();
+export default function SourceWorkspace({ code, onCode, language, onLanguage, languages, busy, backendReady, onSubmit, open, onToggle }) {
+  const disabled = !!busy || !code.trim() || !backendReady;
   return (
     <section className="card workspace" aria-label="Code review workspace">
       <section className="workspace-editor" aria-labelledby="editor-title">

@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const API = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://ai-engineering-reviewer.onrender.com");
+export const API = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://ai-engineering-reviewer.onrender.com");
 
 export async function runReview(code) {
   const response = await axios.post(

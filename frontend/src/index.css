@@ -288,3 +288,7 @@ tr.old td { color: #85867F; }
   .seg { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+/* Server health notice follows the existing neutral workspace palette. */
+.backend-status { margin: 0; }
+.backend-ready { background: #edf5f1; border-color: #bad6ca; color: #245b49; }
